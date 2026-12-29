@@ -1,5 +1,15 @@
 # Schwab Am I Close
 
+<br/>
+
+<img src="screenshots/schwab-am-i-close-screenshot-1.png"/>
+
+<br/>
+
+<img src="screenshots/schwab-am-i-close-screenshot-2.png"/>
+
+<br/>
+
 See how close a [Charles Schwab](https://developer.schwab.com) portfolio is to one of three allocation buckets: **Conservative Growth**, **Aggressive Growth**, or **Custom**. The page shows current percent versus target percent, the drift, and the dollar amount to buy or sell in each category. Those amounts are suggestions only. This app never places, replaces, or cancels trades.
 
 The browser never sees the app secret or the OAuth tokens. A small Express server exchanges the authorization code, refreshes tokens, and proxies the Trader and Market Data APIs. Schwab does not allow browser CORS, and the token endpoint requires the app secret.
