@@ -1,0 +1,21 @@
+import { describe, expect, it } from "vitest";
+import { combineAccountBooks, buildAllocationReport } from "../shared/allocation";
+import { CONSERVATIVE_WEIGHTS } from "../shared/buckets";
+import { demoBooks } from "./demoData";
+
+describe("demo books", () => {
+  it("builds a Conservative Growth report from the sample accounts", () => {
+    const combined = combineAccountBooks(demoBooks);
+    const report = buildAllocationReport({
+      holdings: combined.holdings,
+      cash: combined.cash,
+      targets: CONSERVATIVE_WEIGHTS,
+    });
+    expect(report.totalValue).toBe(150_000);
+    expect(report.otherValue).toBe(13_000);
+    expect(report.cashValue).toBe(10_000);
+    expect(report.closenessScore).toBeGreaterThan(0);
+    expect(report.closenessScore).toBeLessThan(100);
+    expect(report.sleeves.some((row) => row.id === "other" && row.holdings.length === 2)).toBe(true);
+  });
+});
