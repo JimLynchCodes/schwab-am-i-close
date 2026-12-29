@@ -96,11 +96,32 @@ function holdingFromPosition(
     symbol,
     description: textField(instrument, "description") ?? textField(record, "description"),
     assetType: textField(instrument, "assetType") ?? textField(record, "assetType"),
+    sector: firstText(instrument, record, ["sector", "sectorName"]),
+    industry: firstText(instrument, record, ["industry", "industryName"]),
     quantity,
     marketValue,
     accountHash: account.hashValue,
     accountLabel: account.label,
   };
+}
+
+function firstText(
+  instrument: Record<string, unknown> | null,
+  record: Record<string, unknown>,
+  keys: string[],
+): string | null {
+  for (const key of keys) {
+    const value = textField(instrument, key) ?? textField(record, key);
+    if (value) return value;
+  }
+  const fundamental = instrument?.fundamental;
+  if (fundamental && typeof fundamental === "object") {
+    for (const key of keys) {
+      const value = textField(fundamental as Record<string, unknown>, key);
+      if (value) return value;
+    }
+  }
+  return null;
 }
 
 function signedMarketValue(record: Record<string, unknown>, quantity: number): number {

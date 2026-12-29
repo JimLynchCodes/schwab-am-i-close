@@ -7,22 +7,40 @@
  * unmapped stock counts as drift away from the chosen bucket.
  */
 
-import {
-  CASH_SLEEVE,
-  CATEGORIES,
-  CATEGORY_IDS,
-  OTHER_SLEEVE,
-  cloneWeights,
-  mapTickerToCategory,
-  weightsSum,
-} from "./buckets";
-import type { CategoryId, Holding, SleeveId, TargetWeights } from "./types";
+import { CASH_SLEEVE, CATEGORIES, OTHER_SLEEVE, cloneWeights, weightsSum } from "./buckets";
+import { classifyHolding } from "./classify";
+import type {
+  CategoryDef,
+  CategoryId,
+  ClassificationOverrides,
+  ClassificationSource,
+  Holding,
+  SleeveId,
+  TargetWeights,
+} from "./types";
 
 export const CUSTOM_SUM_TOLERANCE = 0.05;
 
 export interface MappedLot {
   holding: Holding;
   categoryId: CategoryId | null;
+  source: ClassificationSource;
+  automaticCategoryId: CategoryId | null;
+  overridden: boolean;
+}
+
+export interface PositionRow {
+  holding: Holding;
+  name: string;
+  netLiq: number;
+  shareOfCategoryPct: number;
+  shareOfPortfolioPct: number;
+  targetNetLiq: number;
+  amountOverUnder: number;
+  percentOverUnder: number;
+  source: ClassificationSource;
+  automaticCategoryId: CategoryId | null;
+  overridden: boolean;
 }
 
 export interface SleeveRow {
@@ -38,6 +56,11 @@ export interface SleeveRow {
   /** Target value minus current value. Positive means buy, negative means sell. */
   rebalanceDollars: number;
   holdings: Holding[];
+  positions: PositionRow[];
+  netLiq: number;
+  targetNetLiq: number;
+  amountOverUnder: number;
+  percentOverUnder: number;
 }
 
 export interface AllocationReport {
@@ -76,6 +99,8 @@ export function validateCustomWeights(weights: TargetWeights): CustomValidation 
       continue;
     }
     if (raw < 0) errors.push(`${category.name} cannot be negative.`);
+    if (raw === 0) errors.push(`${category.name} needs a positive integer percent.`);
+    if (!Number.isInteger(raw)) errors.push(`${category.name} must be a positive integer.`);
     if (raw > 100) errors.push(`${category.name} cannot be more than 100%.`);
   }
   const sum = roundPct(weightsSum(cloned));
@@ -85,11 +110,21 @@ export function validateCustomWeights(weights: TargetWeights): CustomValidation 
   return { ok: errors.length === 0, sum, errors };
 }
 
-export function mapHoldings(holdings: readonly Holding[]): MappedLot[] {
-  return holdings.map((holding) => ({
-    holding,
-    categoryId: mapTickerToCategory(holding.symbol),
-  }));
+export function mapHoldings(
+  holdings: readonly Holding[],
+  categories: readonly CategoryDef[] = CATEGORIES,
+  overrides: ClassificationOverrides = {},
+): MappedLot[] {
+  return holdings.map((holding) => {
+    const classified = classifyHolding(holding, categories, overrides);
+    return {
+      holding,
+      categoryId: classified.categoryId,
+      source: classified.source,
+      automaticCategoryId: classified.automaticCategoryId,
+      overridden: classified.overridden,
+    };
+  });
 }
 
 export function combineAccountBooks(
@@ -121,6 +156,8 @@ export function mergeHoldingsBySymbol(holdings: readonly Holding[]): Holding[] {
       existing.accountHash = "combined";
       existing.accountLabel = "Combined";
     }
+    existing.sector = existing.sector ?? holding.sector;
+    existing.industry = existing.industry ?? holding.industry;
   }
   return [...merged.values()];
 }
@@ -129,23 +166,27 @@ export function buildAllocationReport(input: {
   holdings: readonly Holding[];
   cash: number;
   targets: TargetWeights;
+  categories?: readonly CategoryDef[];
+  overrides?: ClassificationOverrides;
 }): AllocationReport {
-  const targets = cloneWeights(input.targets);
-  const mapped = mapHoldings(input.holdings);
-  const byCategory = new Map<CategoryId, Holding[]>();
-  for (const id of CATEGORY_IDS) byCategory.set(id, []);
-  const otherHoldings: Holding[] = [];
+  const categories = input.categories ?? CATEGORIES;
+  const targets = input.targets;
+  const mapped = mapHoldings(input.holdings, categories, input.overrides ?? {});
+  const byCategory = new Map<CategoryId, MappedLot[]>();
+  for (const category of categories) byCategory.set(category.id, []);
+  const otherLots: MappedLot[] = [];
 
   for (const lot of mapped) {
-    if (lot.categoryId) byCategory.get(lot.categoryId)!.push(lot.holding);
-    else otherHoldings.push(lot.holding);
+    if (lot.categoryId && byCategory.has(lot.categoryId)) byCategory.get(lot.categoryId)!.push(lot);
+    else otherLots.push(lot);
   }
+  const otherHoldings = otherLots.map((lot) => lot.holding);
 
   const categoryValues = new Map<CategoryId, number>();
   let mappedValue = 0;
-  for (const id of CATEGORY_IDS) {
-    const value = roundCents(sumValue(byCategory.get(id) ?? []));
-    categoryValues.set(id, value);
+  for (const category of categories) {
+    const value = roundCents(sumValue((byCategory.get(category.id) ?? []).map((lot) => lot.holding)));
+    categoryValues.set(category.id, value);
     mappedValue += value;
   }
   mappedValue = roundCents(mappedValue);
@@ -153,7 +194,7 @@ export function buildAllocationReport(input: {
   const cashValue = roundCents(input.cash);
   const totalValue = roundCents(mappedValue + otherValue + cashValue);
 
-  const sleeves: SleeveRow[] = CATEGORIES.map((category) =>
+  const sleeves: SleeveRow[] = categories.map((category) =>
     sleeveRow({
       id: category.id,
       name: category.name,
@@ -161,7 +202,8 @@ export function buildAllocationReport(input: {
       currentValue: categoryValues.get(category.id) ?? 0,
       targetPct: targets[category.id] ?? 0,
       totalValue,
-      holdings: byCategory.get(category.id) ?? [],
+      holdings: (byCategory.get(category.id) ?? []).map((lot) => lot.holding),
+      lots: byCategory.get(category.id) ?? [],
     }),
   );
 
@@ -174,6 +216,7 @@ export function buildAllocationReport(input: {
       targetPct: 0,
       totalValue,
       holdings: otherHoldings,
+      lots: otherLots,
     }),
   );
   sleeves.push(
@@ -185,6 +228,7 @@ export function buildAllocationReport(input: {
       targetPct: 0,
       totalValue,
       holdings: [],
+      lots: [],
     }),
   );
 
@@ -211,9 +255,14 @@ function sleeveRow(input: {
   targetPct: number;
   totalValue: number;
   holdings: Holding[];
+  lots: MappedLot[];
 }): SleeveRow {
   const currentPct = input.totalValue === 0 ? 0 : roundPct((input.currentValue / input.totalValue) * 100);
   const targetValue = roundCents((input.targetPct / 100) * input.totalValue);
+  const amountOverUnder = roundCents(input.currentValue - targetValue);
+  const positions = input.lots.map((lot) =>
+    positionRow(lot, input.currentValue, targetValue, input.targetPct, input.totalValue),
+  );
   return {
     id: input.id,
     name: input.name,
@@ -225,6 +274,37 @@ function sleeveRow(input: {
     driftPct: roundPct(currentPct - input.targetPct),
     rebalanceDollars: roundCents(targetValue - input.currentValue),
     holdings: input.holdings,
+    positions,
+    netLiq: input.currentValue,
+    targetNetLiq: targetValue,
+    amountOverUnder,
+    percentOverUnder: roundPct(currentPct - input.targetPct),
+  };
+}
+
+function positionRow(
+  lot: MappedLot,
+  categoryValue: number,
+  categoryTarget: number,
+  categoryTargetPct: number,
+  totalValue: number,
+): PositionRow {
+  const netLiq = lot.holding.marketValue;
+  const shareOfCategoryPct = categoryValue === 0 ? 0 : roundPct((netLiq / categoryValue) * 100);
+  const shareOfPortfolioPct = totalValue === 0 ? 0 : roundPct((netLiq / totalValue) * 100);
+  const targetNetLiq = categoryValue === 0 ? 0 : roundCents(categoryTarget * (netLiq / categoryValue));
+  return {
+    holding: lot.holding,
+    name: lot.holding.symbol,
+    netLiq,
+    shareOfCategoryPct,
+    shareOfPortfolioPct,
+    targetNetLiq,
+    amountOverUnder: roundCents(netLiq - targetNetLiq),
+    percentOverUnder: roundPct(shareOfPortfolioPct - (categoryTargetPct * shareOfCategoryPct) / 100),
+    source: lot.source,
+    automaticCategoryId: lot.automaticCategoryId,
+    overridden: lot.overridden,
   };
 }
 

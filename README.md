@@ -10,7 +10,7 @@ Licensed under MIT. See [LICENSE](LICENSE).
 
 ## What it measures
 
-Connect Schwab, or stay in demo mode, then pick a bucket. The thirteen categories and their ETF tickers come from [Froth City Index Funds](https://froth-city.netlify.app/reports/index-funds/) (November 27, 2026). Tickers inside a category are alternative ways to hold that same position. SPY and VOO both count as S&P 500. They are not meant to be stacked.
+Connect Schwab, or stay in demo mode, then pick a bucket card. Each card lists every category, its target percent, and the total. The selected card is fully highlighted; the other cards stay visible and faded, and you can still click them. Arrow keys move the radio group. The thirteen categories and their ETF tickers come from [Froth City Index Funds](https://froth-city.netlify.app/reports/index-funds/) (November 27, 2026). Tickers inside a category are alternative ways to hold that same position. SPY and VOO both count as S&P 500. They are not meant to be stacked.
 
 | Category | Tickers mapped into it |
 | --- | --- |
@@ -34,15 +34,21 @@ Target weights live in [`shared/buckets.ts`](shared/buckets.ts). Edit that file 
 
 **Aggressive Growth:** S&P 500 6, Nasdaq 100/tech 15, Cybersecurity 12, Semiconductors 13, HBM RAM/Korea 12, Mag 6/7 8, Healthcare 5, Finance 5, Industrials 4, Energy 3, Gold 5, Short-term US bonds 3, Rest of world 9.
 
-**Custom:** you set a percent for each of the thirteen categories. The numbers must sum to 100%. The draft is validated as you type. **Save custom targets** stores them in this browser only.
+**Custom:** the three buckets stay on screen as cards. Select Custom, then **Edit**. Each included category needs a positive integer percent from 1 to 100. Zero, decimals, negatives, and blank fields are rejected. The included percents must sum to exactly 100 before **Save** is enabled. You can remove a category, add back a known category, or add a custom-named category if you also give it one or more tickers. A ticker can belong to only one category in the custom bucket. A custom-named category without tickers is not allowed, because holdings would have no way to map into it. Categories you remove send their tickers to Other / unmapped. **Save custom targets** stores the bucket in this browser only.
 
 ### Other / unmapped, cash, and the closeness score
 
-Holdings whose ticker is not in the table above are **Other / unmapped**. Cash is shown separately from SGOV. Percents use the combined total:
+Each category row expands to the positions in it. Columns are current net liq, target net liq (`target % × total`), amount over/under (`current − target`), and percent over/under. A position's target is the category target split by that position's current share of the category. Sort the category list and the positions inside each category by name, current net liq, target net liq, amount over/under, or percent over/under, ascending or descending.
+
+Individual stocks are classified with the ticker lists in [`shared/classify.ts`](shared/classify.ts), then a sector/industry fallback when Schwab sends those fields. **NVDA maps to Semiconductors**, with AMD, AVGO, TSM, and the other chipmakers. Magnificent 6/7 is MAGS, SIX, and the standalone names AAPL, MSFT, GOOGL, GOOG, AMZN, META, and TSLA. Micron, SK Hynix, and Samsung map to High Bandwidth RAM / Korea. CRWD, PANW, ZS, FTNT, and similar names map to Cybersecurity. Banks map to Finance. A ticker that matches none of those rules is **Other / unmapped**.
+
+Each position has a **Reclassify** control. An override is stored in this browser, marked on the row, and can be reset to the automatic category. Overrides can also send a holding to a custom-named category.
+
+Holdings whose ticker is not mapped are **Other / unmapped**. Cash is shown separately from SGOV. Percents use the combined total:
 
 `mapped holdings + Other / unmapped + cash`
 
-Other and cash have a **0% target**. A leftover cash balance or an unmapped stock such as AAPL therefore counts as drift away from the bucket. Short positions keep Schwab's signed market value, so a short reduces that sleeve and the total.
+Other and cash have a **0% target**. A leftover cash balance or an unmapped stock such as GME therefore counts as drift away from the bucket. Short positions keep Schwab's signed market value, so a short reduces that sleeve and the total.
 
 The closeness score is `100 − (sum of absolute percent drifts) / 2`, including Other and cash. 100% means every sleeve matches its target. **To move** is half the sum of absolute dollar drifts: the cash that would have to change sleeves to land on the target. Category rows say Buy or Sell. The cash row says Deploy when cash should fund those buys. They are not orders. The same ticker held in more than one selected account is added into one holdings line.
 

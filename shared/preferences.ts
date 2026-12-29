@@ -1,6 +1,12 @@
-import { cloneWeights, emptyWeights, presetWeights } from "./buckets";
-import { validateCustomWeights } from "./allocation";
-import type { BucketId, TargetWeights } from "./types";
+import { presetWeights } from "./buckets";
+import {
+  customBucketFromWeights,
+  defaultCustomBucket,
+  readCustomBucket,
+  serializeCustomBucket,
+  validateCustomBucket,
+} from "./customBucket";
+import type { BucketId, CustomBucket, TargetWeights } from "./types";
 
 export const MODE_STORAGE_KEY = "am-i-close-mode";
 export const BUCKET_STORAGE_KEY = "am-i-close-bucket";
@@ -13,23 +19,30 @@ export function parseBucketId(raw: string | null | undefined): BucketId {
 }
 
 export function readCustomWeights(raw: string | null | undefined): TargetWeights {
-  if (!raw) return presetWeights("conservative");
-  try {
-    const parsed = JSON.parse(raw) as unknown;
-    if (!parsed || typeof parsed !== "object") return presetWeights("conservative");
-    const weights = cloneWeights(parsed as TargetWeights);
-    return weights;
-  } catch {
-    return presetWeights("conservative");
-  }
+  const bucket = readStoredCustomBucket(raw);
+  const weights: TargetWeights = {};
+  for (const category of bucket.categories) weights[category.id] = category.targetPct;
+  return weights;
+}
+
+export function readStoredCustomBucket(raw: string | null | undefined): CustomBucket {
+  return readCustomBucket(raw, defaultCustomBucket());
 }
 
 export function serializeCustomWeights(weights: TargetWeights): string {
-  return JSON.stringify(cloneWeights(weights));
+  return serializeCustomBucket(customBucketFromWeights(weights));
+}
+
+export function customBucketOrFallback(bucket: CustomBucket): CustomBucket {
+  return validateCustomBucket(bucket).ok ? bucket : defaultCustomBucket();
 }
 
 export function customWeightsOrFallback(weights: TargetWeights): TargetWeights {
-  return validateCustomWeights(weights).ok ? cloneWeights(weights) : presetWeights("conservative");
+  const bucket = customBucketFromWeights(weights);
+  const safe = customBucketOrFallback(bucket);
+  const next: TargetWeights = {};
+  for (const category of safe.categories) next[category.id] = category.targetPct;
+  return Object.keys(next).length > 0 ? next : presetWeights("conservative");
 }
 
 export function parseAccountSelection(raw: string | null | undefined): "all" | string[] {
@@ -42,8 +55,4 @@ export function parseAccountSelection(raw: string | null | undefined): "all" | s
   } catch {
     return "all";
   }
-}
-
-export function emptyCustomDraft(): TargetWeights {
-  return emptyWeights();
 }

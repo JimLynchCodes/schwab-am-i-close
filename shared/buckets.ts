@@ -11,7 +11,7 @@
  * Growth must each sum to 100.
  */
 
-import type { BucketId, CategoryDef, CategoryId, TargetWeights } from "./types";
+import type { BucketId, CategoryDef, KnownCategoryId, TargetWeights } from "./types";
 
 export const REPORT_URL = "https://froth-city.netlify.app/reports/index-funds/";
 export const REPORT_TITLE = "Froth City Index Funds";
@@ -33,7 +33,7 @@ export const CATEGORIES: readonly CategoryDef[] = [
   { id: "world", name: "Rest of the world", tickers: ["VXUS", "VEA"] },
 ];
 
-export const CATEGORY_IDS: readonly CategoryId[] = CATEGORIES.map((category) => category.id);
+export const CATEGORY_IDS: readonly KnownCategoryId[] = CATEGORIES.map((category) => category.id as KnownCategoryId);
 
 export const CONSERVATIVE_WEIGHTS: TargetWeights = {
   sp500: 17,
@@ -80,20 +80,20 @@ export const CUSTOM_BUCKET_NAME = "Custom";
 export const OTHER_SLEEVE = { id: "other" as const, name: "Other / unmapped" };
 export const CASH_SLEEVE = { id: "cash" as const, name: "Cash" };
 
-const TICKER_TO_CATEGORY = new Map<string, CategoryId>();
+const TICKER_TO_CATEGORY = new Map<string, KnownCategoryId>();
 for (const category of CATEGORIES) {
   for (const ticker of category.tickers) {
-    TICKER_TO_CATEGORY.set(ticker.toUpperCase(), category.id);
+    TICKER_TO_CATEGORY.set(ticker.toUpperCase(), category.id as KnownCategoryId);
   }
 }
 
-export function categoryById(id: CategoryId): CategoryDef {
+export function categoryById(id: KnownCategoryId): CategoryDef {
   const found = CATEGORIES.find((category) => category.id === id);
   if (!found) throw new Error(`Unknown category ${id}`);
   return found;
 }
 
-export function mapTickerToCategory(symbol: string): CategoryId | null {
+export function mapTickerToCategory(symbol: string): KnownCategoryId | null {
   const key = normalizeSymbol(symbol);
   if (!key) return null;
   return TICKER_TO_CATEGORY.get(key) ?? null;

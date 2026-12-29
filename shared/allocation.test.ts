@@ -55,8 +55,8 @@ describe("bucket config", () => {
 
 describe("mapping", () => {
   it("rolls alternative tickers into one category and leaves unknown symbols unmapped", () => {
-    const lots = mapHoldings([holding("SPY", 1000), holding("VOO", 500), holding("AAPL", 250)]);
-    expect(lots.map((lot) => lot.categoryId)).toEqual(["sp500", "sp500", null]);
+    const lots = mapHoldings([holding("SPY", 1000), holding("VOO", 500), holding("AAPL", 250), holding("GME", 100)]);
+    expect(lots.map((lot) => lot.categoryId)).toEqual(["sp500", "sp500", "mag", null]);
   });
 });
 
@@ -92,7 +92,7 @@ describe("allocation report", () => {
 
   it("treats cash and unmapped holdings as 0% targets and includes them in the total", () => {
     const report = buildAllocationReport({
-      holdings: [holding("SPY", 50_000), holding("AAPL", 25_000)],
+      holdings: [holding("SPY", 50_000), holding("GME", 25_000)],
       cash: 25_000,
       targets: { ...presetWeights("conservative"), sp500: 100, nasdaq: 0, cyber: 0, semis: 0, memory: 0, mag: 0, healthcare: 0, finance: 0, industrials: 0, energy: 0, gold: 0, bonds: 0, world: 0 },
     });
@@ -167,5 +167,10 @@ describe("custom validation", () => {
     const missing = { ...CONSERVATIVE_WEIGHTS } as TargetWeights;
     delete missing.energy;
     expect(validateCustomWeights(missing).ok).toBe(false);
+  });
+
+  it("rejects zero and decimal weights", () => {
+    expect(validateCustomWeights({ ...CONSERVATIVE_WEIGHTS, mag: 0, bonds: 27 }).ok).toBe(false);
+    expect(validateCustomWeights({ ...CONSERVATIVE_WEIGHTS, mag: 1.5, bonds: 25.5 }).ok).toBe(false);
   });
 });

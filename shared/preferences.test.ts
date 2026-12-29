@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { CONSERVATIVE_WEIGHTS } from "./buckets";
-import { parseAccountSelection, parseBucketId, readCustomWeights, serializeCustomWeights } from "./preferences";
+import { defaultCustomBucket, serializeCustomBucket } from "./customBucket";
+import {
+  parseAccountSelection,
+  parseBucketId,
+  readCustomWeights,
+  readStoredCustomBucket,
+  serializeCustomWeights,
+} from "./preferences";
 
 describe("saved preferences", () => {
   it("defaults unknown buckets to Conservative Growth", () => {
@@ -14,6 +21,7 @@ describe("saved preferences", () => {
     const raw = serializeCustomWeights(CONSERVATIVE_WEIGHTS);
     expect(readCustomWeights(raw).bonds).toBe(26);
     expect(readCustomWeights("not-json").sp500).toBe(17);
+    expect(readStoredCustomBucket(serializeCustomBucket(defaultCustomBucket())).categories).toHaveLength(13);
   });
 
   it("reads an account selection list", () => {
