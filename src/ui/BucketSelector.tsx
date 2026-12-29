@@ -65,6 +65,7 @@ export function BucketSelector(props: {
   }
 
   return (
+    <div className="bucket-selector">
     <div
       className="bucket-cards"
       role="radiogroup"
@@ -98,24 +99,12 @@ export function BucketSelector(props: {
         }}
         name={CUSTOM_BUCKET_NAME}
         selected={props.bucket === "custom"}
-        rows={
-          props.editing
-            ? props.drafts.map((draft) => ({
-                id: draft.id,
-                name: draft.name,
-                percentLabel: draft.percentRaw.trim() === "" ? "—" : `${draft.percentRaw}%`,
-              }))
-            : props.customBucket.categories.map((category) => ({
-                id: category.id,
-                name: category.name,
-                percentLabel: `${category.targetPct}%`,
-              }))
-        }
-        totalLabel={
-          props.editing
-            ? `${check.sum}%`
-            : `${props.customBucket.categories.reduce((sum, category) => sum + category.targetPct, 0)}%`
-        }
+        rows={props.customBucket.categories.map((category) => ({
+          id: category.id,
+          name: category.name,
+          percentLabel: `${category.targetPct}%`,
+        }))}
+        totalLabel={`${props.customBucket.categories.reduce((sum, category) => sum + category.targetPct, 0)}%`}
         onSelect={() => select("custom")}
         actions={
           props.bucket === "custom" && !props.editing ? (
@@ -131,8 +120,9 @@ export function BucketSelector(props: {
             </button>
           ) : null
         }
-      >
-        {props.bucket === "custom" && props.editing ? (
+      />
+      </div>
+      {props.bucket === "custom" && props.editing ? (
           <div
             className="custom-edit"
             onClick={(event) => event.stopPropagation()}
@@ -237,14 +227,14 @@ export function BucketSelector(props: {
               <p className="banner danger" role="alert">
                 {check.errors[0]}
               </p>
-            ) : props.savedNote ? (
-              <p className="ok-note">Custom targets saved in this browser.</p>
             ) : (
               <p className="ok-note">Custom targets are valid. Save to keep them after reload.</p>
             )}
           </div>
-        ) : null}
-      </BucketCard>
+      ) : null}
+      {props.savedNote && !props.editing ? (
+        <p className="ok-note">Custom targets saved in this browser.</p>
+      ) : null}
     </div>
   );
 }
