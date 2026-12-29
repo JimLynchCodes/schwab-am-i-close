@@ -1,2 +1,211 @@
-# schwab-am-i-close
-shows how close your schwab portfolio is to your target allocation buckets
+# Schwab Am I Close
+
+See how close a [Charles Schwab](https://developer.schwab.com) portfolio is to one of three allocation buckets: **Conservative Growth**, **Aggressive Growth**, or **Custom**. The page shows current percent versus target percent, the drift, and the dollar amount to buy or sell in each category. Those amounts are suggestions only. This app never places, replaces, or cancels trades.
+
+The browser never sees the app secret or the OAuth tokens. A small Express server exchanges the authorization code, refreshes tokens, and proxies the Trader and Market Data APIs. Schwab does not allow browser CORS, and the token endpoint requires the app secret.
+
+Demo mode is the default. It loads a fake two-account book so the buckets, account chips, and custom targets can be tried with no credentials.
+
+Licensed under MIT. See [LICENSE](LICENSE).
+
+## What it measures
+
+Connect Schwab, or stay in demo mode, then pick a bucket. The thirteen categories and their ETF tickers come from [Froth City Index Funds](https://froth-city.netlify.app/reports/index-funds/) (November 27, 2026). Tickers inside a category are alternative ways to hold that same position. SPY and VOO both count as S&P 500. They are not meant to be stacked.
+
+| Category | Tickers mapped into it |
+| --- | --- |
+| S&P 500 | SPY, VOO, SPYM, RSP |
+| Nasdaq 100 / tech | QQQ, QQQM, VGT |
+| Cybersecurity | HACK, IHAK, WCBR, BUG |
+| Semiconductors | SOXX, SMH |
+| High Bandwidth RAM / Korea | DRAM, KMEM, EWY |
+| Magnificent 6/7 | SIX, MAGS |
+| Healthcare | XLV |
+| Finance | XLF |
+| Industrials | XLI |
+| Energy | XLE |
+| Gold | AAAU |
+| Short-term US bonds | SGOV |
+| Rest of the world | VXUS, VEA |
+
+Target weights live in [`shared/buckets.ts`](shared/buckets.ts). Edit that file if the report changes. Each preset sums to 100%.
+
+**Conservative Growth:** S&P 500 17, Nasdaq 100/tech 3, Cybersecurity 4, Semiconductors 2, HBM RAM/Korea 2, Mag 6/7 1, Healthcare 9, Finance 8, Industrials 5, Energy 3, Gold 8, Short-term US bonds 26, Rest of world 12.
+
+**Aggressive Growth:** S&P 500 6, Nasdaq 100/tech 15, Cybersecurity 12, Semiconductors 13, HBM RAM/Korea 12, Mag 6/7 8, Healthcare 5, Finance 5, Industrials 4, Energy 3, Gold 5, Short-term US bonds 3, Rest of world 9.
+
+**Custom:** you set a percent for each of the thirteen categories. The numbers must sum to 100%. The draft is validated as you type. **Save custom targets** stores them in this browser only.
+
+### Other / unmapped, cash, and the closeness score
+
+Holdings whose ticker is not in the table above are **Other / unmapped**. Cash is shown separately from SGOV. Percents use the combined total:
+
+`mapped holdings + Other / unmapped + cash`
+
+Other and cash have a **0% target**. A leftover cash balance or an unmapped stock such as AAPL therefore counts as drift away from the bucket. Short positions keep Schwab's signed market value, so a short reduces that sleeve and the total.
+
+The closeness score is `100 − (sum of absolute percent drifts) / 2`, including Other and cash. 100% means every sleeve matches its target. **To move** is half the sum of absolute dollar drifts: the cash that would have to change sleeves to land on the target. Category rows say Buy or Sell. The cash row says Deploy when cash should fund those buys. They are not orders. The same ticker held in more than one selected account is added into one holdings line.
+
+**All** includes every linked account. Click one or more account chips to limit the view. A failed account stays on screen with its error and does not hide the others.
+
+## Setup
+
+Do these steps in order. One thing at a time.
+
+### 1. Install Node
+
+You need Node 20 or newer. Check:
+
+```bash
+node -v
+```
+
+You should see `v20` or higher. If not, install it from [nodejs.org](https://nodejs.org).
+
+### 2. Get the code and install packages
+
+```bash
+git clone https://github.com/JimLynchCodes/schwab-am-i-close.git
+cd schwab-am-i-close
+npm install
+```
+
+`npm install` downloads the libraries the app needs. Wait until it finishes with no red errors.
+
+### 3. Try demo mode first
+
+Demo mode is a fake portfolio. It does not talk to Schwab.
+
+```bash
+npm run dev
+```
+
+You should see two processes start: an API and a web page. Open this address in the browser:
+
+http://127.0.0.1:5173
+
+Use `127.0.0.1`, not `localhost`. You should see **Schwab Am I Close** and a line that says the book is fake. Switch buckets, edit Custom, and click account chips. Nothing is sent to Schwab.
+
+Stop the app with Ctrl+C when you are done looking.
+
+### 4. Create the Schwab app
+
+1. Go to [developer.schwab.com](https://developer.schwab.com) and create an app.
+2. Turn on **Accounts and Trading Production** and **Market Data Production**.
+3. In the callback URL box, paste this exactly, with no extra slash at the end:
+
+```text
+https://127.0.0.1:3001/api/auth/callback
+```
+
+A callback URL is the address Schwab sends your browser to after you approve the login.
+
+4. Wait until the app status says **Ready For Use**.
+
+**App status must be Ready For Use. Modification Pending means Schwab will loop you back to its login page.** Schwab applies callback changes after the market closes. Until the status is Ready For Use, clicking Done on Schwab's screens returns you to Schwab's login (`login-one-step`) and this app never hears about it.
+
+Copy the App Key and the Secret. You will paste them in the next steps. Do not commit them to git.
+
+### 5. Make a local HTTPS certificate
+
+Schwab only calls back to an `https://` address. These commands make a certificate your machine will trust. Run them in the project folder:
+
+```bash
+brew install mkcert
+mkcert -install
+mkdir -p certs
+mkcert -cert-file certs/cert.pem -key-file certs/key.pem 127.0.0.1 localhost
+```
+
+You should see mkcert say the certificate and key were created. The `certs/` folder is gitignored.
+
+### 6. Fill in .env
+
+```bash
+cp .env.example .env
+```
+
+Open `.env` and set these. Paste your real key and secret. Leave the other lines as they are.
+
+```bash
+SCHWAB_CLIENT_ID=your-app-key
+SCHWAB_CLIENT_SECRET=your-app-secret
+SCHWAB_CALLBACK_URL=https://127.0.0.1:3001/api/auth/callback
+SSL_CERT_PATH=certs/cert.pem
+SSL_KEY_PATH=certs/key.pem
+VITE_API_PROXY=https://127.0.0.1:3001
+APP_ORIGIN=http://127.0.0.1:5173
+```
+
+`SCHWAB_CALLBACK_URL` must be the same characters you typed into the Schwab website.
+
+### 7. Start the app again
+
+```bash
+npm run dev
+```
+
+In the terminal you should see:
+
+- `API listening on https://127.0.0.1:3001`
+- a line that starts with `Schwab authorize URL` and shows the callback address
+
+### 8. Open the page and connect
+
+Open http://127.0.0.1:5173
+
+Click **Schwab**, then **Connect Schwab**. Log in on Schwab's site and click Done.
+
+You should come back to http://127.0.0.1:5173 with a message that you are connected. Switch to the Schwab tab in the app. Your holdings should load.
+
+## If login loops
+
+App status must be **Ready For Use**. **Modification Pending** means Schwab will loop you back to its login page. Wait until the status changes. That usually happens after market hours, the day you edit the callback.
+
+Also check on the Schwab developer site:
+
+- The callback box is exactly `https://127.0.0.1:3001/api/auth/callback` (https, `127.0.0.1`, port 3001, that path, no extra slash).
+- Both Accounts and Trading Production and Market Data Production are enabled.
+- You opened http://127.0.0.1:5173 and not http://localhost:5173.
+
+If Schwab does send the browser back and the page shows an error, that text is Schwab's message. The API terminal also prints the callback it is using. Compare it to the portal one character at a time.
+
+## Settings
+
+`.env` stays on your machine. `.env.example` is the list of names. Only names that start with `VITE_` are visible to the web page. The app secret is not one of them.
+
+| Name | Needed to connect | What it is |
+| --- | --- | --- |
+| `SCHWAB_CLIENT_ID` | yes | App key. Secret |
+| `SCHWAB_CLIENT_SECRET` | yes | App secret |
+| `SCHWAB_CALLBACK_URL` | yes | Must match the portal, and must be https |
+| `SSL_CERT_PATH`, `SSL_KEY_PATH` | yes, for the local certificate | The two files mkcert wrote |
+| `VITE_API_PROXY` | yes, after the certificate step | `https://127.0.0.1:3001` |
+| `APP_ORIGIN` | no | Where the browser returns after login. Default `http://127.0.0.1:5173` |
+| `SCHWAB_AUTH_BASE_URL` | no | Schwab login host. Leave the default |
+| `SCHWAB_TRADER_BASE_URL` | no | Schwab accounts host. Leave the default |
+| `SCHWAB_MARKET_DATA_BASE_URL` | no | Schwab quotes host. Used when a position has no market value |
+| `HOST`, `SERVER_PORT` | no | Where the API listens. Default `127.0.0.1` and `3001` |
+| `TOKEN_STORE_PATH` | no | Where the login token is saved. Default `./data/tokens.json` |
+| `SCHWAB_MAX_REQUESTS_PER_MINUTE`, `SCHWAB_MIN_INTERVAL_MS` | no | How fast reads are sent. Defaults `100` and `600` |
+| `VITE_API_BASE_URL` | no | Leave empty. The page then calls `/api` on the same address |
+| `VITE_DEMO_MODE_DEFAULT` | no | `demo` or `live` the first time you open the page |
+| `VITE_DEV_SERVER_HOST`, `VITE_DEV_SERVER_PORT` | no | The web page address. Default `127.0.0.1` and `5173` |
+
+```bash
+npm test
+npm run lint
+npm run typecheck
+npm run build
+npm start              # production: API serves dist/ and the proxy
+```
+
+Node 20 or newer.
+
+## Assumptions
+
+- Position value uses Schwab `marketValue` when the account payload includes it. If that field is missing, the app asks Market Data for a quote and marks the position from quantity × mark. If the quote also fails, that position stays at $0 and a warning is shown.
+- Cash prefers `currentBalances.cashBalance`. If that field is missing, cash is `liquidationValue` minus the sum of position market values.
+- Full account numbers never leave the server. The page only sees a last-four mask.
+- Refresh tokens follow Schwab's documented lifetime of about 7 days. The page warns when less than 24 hours remain.
+- The report weights are illustrations from Froth City, not a model portfolio and not advice.
