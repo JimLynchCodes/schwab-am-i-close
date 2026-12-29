@@ -234,3 +234,12 @@ Node 20 or newer.
 - Full account numbers never leave the server. The page only sees a last-four mask.
 - Refresh tokens follow Schwab's documented lifetime of about 7 days. The page warns when less than 24 hours remain.
 - The report weights are illustrations from Froth City, not a model portfolio and not advice.
+
+
+## Disclaimer
+
+We are NOT affiliated with charles schwab.
+
+Trade at your own risk. You'll probably lose money! 😉
+
+
