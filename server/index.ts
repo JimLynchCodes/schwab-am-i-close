@@ -5,6 +5,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import crypto from "node:crypto";
 import express, { type NextFunction, type Request, type Response } from "express";
+import { callbackNeedsHttps, ensureLocalCerts, resolveSslPaths } from "./certs";
 import { credentialsConfigured, describeMissingLiveSettings, loadConfig } from "./env";
 import { appReturnUrl, authHints, decideCallback, formatAuthorizeLog, maskAuthorizeUrl } from "./oauth";
 import { SchwabClient, SchwabRequestError } from "./schwab";
@@ -186,17 +187,23 @@ function listen(): void {
   const onListening = (label: string) => () => {
     console.log(label);
   };
-  if (config.sslCertPath && config.sslKeyPath) {
+  const ssl = resolveSslPaths(config.sslCertPath, config.sslKeyPath) ?? (callbackNeedsHttps(config.callbackUrl) ? ensureLocalCerts() : null);
+  if (ssl) {
     https
       .createServer(
         {
-          cert: fs.readFileSync(config.sslCertPath),
-          key: fs.readFileSync(config.sslKeyPath),
+          cert: fs.readFileSync(ssl.certPath),
+          key: fs.readFileSync(ssl.keyPath),
         },
         app,
       )
       .listen(config.port, config.host, onListening(`API listening on https://${config.host}:${config.port}`));
     return;
+  }
+  if (callbackNeedsHttps(config.callbackUrl)) {
+    throw new Error(
+      "SCHWAB_CALLBACK_URL is https, but the API has no certificate. Run npm run certs, then start the app again.",
+    );
   }
   http.createServer(app).listen(config.port, config.host, onListening(`API listening on http://${config.host}:${config.port}`));
 }

@@ -112,20 +112,7 @@ A callback URL is the address Schwab sends your browser to after you approve the
 
 Copy the App Key and the Secret. You will paste them in the next steps. Do not commit them to git.
 
-### 5. Make a local HTTPS certificate
-
-Schwab only calls back to an `https://` address. These commands make a certificate your machine will trust. Run them in the project folder:
-
-```bash
-brew install mkcert
-mkcert -install
-mkdir -p certs
-mkcert -cert-file certs/cert.pem -key-file certs/key.pem 127.0.0.1 localhost
-```
-
-You should see mkcert say the certificate and key were created. The `certs/` folder is gitignored.
-
-### 6. Fill in .env
+### 5. Fill in .env
 
 ```bash
 cp .env.example .env
@@ -137,24 +124,42 @@ Open `.env` and set these. Paste your real key and secret. Leave the other lines
 SCHWAB_CLIENT_ID=your-app-key
 SCHWAB_CLIENT_SECRET=your-app-secret
 SCHWAB_CALLBACK_URL=https://127.0.0.1:3001/api/auth/callback
-SSL_CERT_PATH=certs/cert.pem
-SSL_KEY_PATH=certs/key.pem
-VITE_API_PROXY=https://127.0.0.1:3001
 APP_ORIGIN=http://127.0.0.1:5173
 ```
 
-`SCHWAB_CALLBACK_URL` must be the same characters you typed into the Schwab website.
+`SCHWAB_CALLBACK_URL` must be the same characters you typed into the Schwab website. Leave `SSL_CERT_PATH`, `SSL_KEY_PATH`, and `VITE_API_PROXY` blank. The next start creates the certificate and points the page at HTTPS.
 
-### 7. Start the app again
+### 6. Start the app again
 
 ```bash
 npm run dev
 ```
 
+Because the callback is `https://`, this creates `certs/cert.pem` and `certs/key.pem` if they are missing. Those files stay on your machine and are gitignored. You can also create them yourself with `npm run certs`.
+
 In the terminal you should see:
 
 - `API listening on https://127.0.0.1:3001`
 - a line that starts with `Schwab authorize URL` and shows the callback address
+
+If the terminal still says `http://127.0.0.1:3001`, stop the app and start it again. Schwab will send the browser to HTTPS, and a plain HTTP server answers with `ERR_SSL_PROTOCOL_ERROR`.
+
+### 7. Trust the local certificate once
+
+Open https://127.0.0.1:3001/api/health
+
+- If you installed mkcert and ran `mkcert -install`, the page should show `{"ok":true}` with no warning.
+- Otherwise Chrome says the connection is not private. Click **Advanced**, then **Proceed to 127.0.0.1**. You should then see `{"ok":true}`.
+
+Do this once before Connect Schwab. The Schwab callback uses that same HTTPS address.
+
+Optional, so Chrome trusts the certificate without the warning:
+
+```bash
+brew install mkcert
+mkcert -install
+npm run certs
+```
 
 ### 8. Open the page and connect
 
@@ -162,7 +167,7 @@ Open http://127.0.0.1:5173
 
 Click **Schwab**, then **Connect Schwab**. Log in on Schwab's site and click Done.
 
-You should come back to http://127.0.0.1:5173 with a message that you are connected. Switch to the Schwab tab in the app. Your holdings should load.
+Schwab sends the browser to `https://127.0.0.1:3001/api/auth/callback`. The API exchanges the code, then sends the browser back to http://127.0.0.1:5173. You should see that you are connected, and the Schwab holdings should load.
 
 ## If login loops
 
@@ -176,6 +181,10 @@ Also check on the Schwab developer site:
 
 If Schwab does send the browser back and the page shows an error, that text is Schwab's message. The API terminal also prints the callback it is using. Compare it to the portal one character at a time.
 
+## If Chrome says ERR_SSL_PROTOCOL_ERROR
+
+That error means the browser opened `https://127.0.0.1:3001` and the process on port 3001 answered with plain HTTP. Stop `npm run dev`, start it again, and confirm the terminal says `API listening on https://127.0.0.1:3001`. Then open https://127.0.0.1:3001/api/health and accept the certificate if Chrome asks.
+
 ## Settings
 
 `.env` stays on your machine. `.env.example` is the list of names. Only names that start with `VITE_` are visible to the web page. The app secret is not one of them.
@@ -185,8 +194,8 @@ If Schwab does send the browser back and the page shows an error, that text is S
 | `SCHWAB_CLIENT_ID` | yes | App key. Secret |
 | `SCHWAB_CLIENT_SECRET` | yes | App secret |
 | `SCHWAB_CALLBACK_URL` | yes | Must match the portal, and must be https |
-| `SSL_CERT_PATH`, `SSL_KEY_PATH` | yes, for the local certificate | The two files mkcert wrote |
-| `VITE_API_PROXY` | yes, after the certificate step | `https://127.0.0.1:3001` |
+| `SSL_CERT_PATH`, `SSL_KEY_PATH` | no | Leave blank to use `certs/cert.pem` and `certs/key.pem` |
+| `VITE_API_PROXY` | no | Leave blank. The page uses HTTPS when the callback is HTTPS |
 | `APP_ORIGIN` | no | Where the browser returns after login. Default `http://127.0.0.1:5173` |
 | `SCHWAB_AUTH_BASE_URL` | no | Schwab login host. Leave the default |
 | `SCHWAB_TRADER_BASE_URL` | no | Schwab accounts host. Leave the default |

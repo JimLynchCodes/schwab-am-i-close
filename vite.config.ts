@@ -7,7 +7,13 @@ export default defineConfig(({ mode }) => {
   const devPort = Number(env.VITE_DEV_SERVER_PORT || "5173");
   const apiHost = env.HOST?.trim() || "127.0.0.1";
   const apiPort = env.SERVER_PORT?.trim() || "3001";
-  const proxyTarget = env.VITE_API_PROXY?.trim() || `http://${apiHost}:${apiPort}`;
+  const configuredProxy = env.VITE_API_PROXY?.trim() || "";
+  const callback = env.SCHWAB_CALLBACK_URL?.trim() || "";
+  const httpsCallback = callback.startsWith("https://");
+  const proxyTarget =
+    configuredProxy && !(httpsCallback && configuredProxy.startsWith("http://127.0.0.1"))
+      ? configuredProxy
+      : `${httpsCallback ? "https" : "http"}://${apiHost}:${apiPort}`;
   return {
     plugins: [react()],
     server: {
