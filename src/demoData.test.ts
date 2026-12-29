@@ -12,10 +12,18 @@ describe("demo books", () => {
       targets: CONSERVATIVE_WEIGHTS,
     });
     expect(report.totalValue).toBe(150_000);
-    expect(report.otherValue).toBe(13_000);
+    expect(report.otherValue).toBe(1_000);
     expect(report.cashValue).toBe(10_000);
     expect(report.closenessScore).toBeGreaterThan(0);
     expect(report.closenessScore).toBeLessThan(100);
-    expect(report.sleeves.some((row) => row.id === "other" && row.holdings.length === 2)).toBe(true);
+    expect(report.sleeves.find((row) => row.id === "semis")?.holdings.some((holding) => holding.symbol === "NVDA")).toBe(
+      true,
+    );
+    expect(report.sleeves.find((row) => row.id === "mag")?.holdings.some((holding) => holding.symbol === "AAPL")).toBe(
+      true,
+    );
+    expect(report.sleeves.some((row) => row.id === "other" && row.holdings.some((holding) => holding.symbol === "GME"))).toBe(
+      true,
+    );
   });
 });

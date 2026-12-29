@@ -1,32 +1,34 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { buildAllocationReport, combineAccountBooks, validateCustomWeights } from "../shared/allocation";
+import { buildAllocationReport, combineAccountBooks } from "../shared/allocation";
+import { BUCKETS, CATEGORIES, CUSTOM_BUCKET_NAME, REPORT_DATE, REPORT_TITLE, REPORT_URL, presetWeights } from "../shared/buckets";
 import {
-  BUCKETS,
-  CATEGORIES,
-  CUSTOM_BUCKET_NAME,
-  REPORT_DATE,
-  REPORT_TITLE,
-  REPORT_URL,
-  cloneWeights,
-  presetWeights,
-} from "../shared/buckets";
+  bucketFromDrafts,
+  categoriesFromBucket,
+  draftsFromBucket,
+  serializeCustomBucket,
+  validateCustomBucket,
+  weightsFromBucket,
+} from "../shared/customBucket";
 import {
   ACCOUNTS_STORAGE_KEY,
   BUCKET_STORAGE_KEY,
   CUSTOM_STORAGE_KEY,
   MODE_STORAGE_KEY,
-  customWeightsOrFallback,
   parseAccountSelection,
   parseBucketId,
-  readCustomWeights,
-  serializeCustomWeights,
+  customBucketOrFallback as fallbackBucket,
+  readStoredCustomBucket,
 } from "../shared/preferences";
-import type { AccountHoldings, BucketId, HoldingsSnapshot, TargetWeights } from "../shared/types";
+import type { AccountHoldings, BucketId, CustomBucket, CustomCategoryDraft, HoldingsSnapshot } from "../shared/types";
 import { fetchAuthStatus, fetchHoldings, logoutLive, type AuthStatus } from "./api";
 import { demoAccounts, demoBooks } from "./demoData";
-import { closenessLabel, formatDriftPct, formatMoney, formatPct, formatSignedMoney } from "./format";
+import { closenessLabel, formatMoney, formatPct } from "./format";
 import { apiUrl, defaultAppMode } from "./publicConfig";
 import { readStorage, writeStorage } from "./storage";
+import { readOverrides, serializeOverrides, setOverride } from "../shared/classify";
+import type { ClassificationOverrides } from "../shared/types";
+import { BucketSelector } from "./ui/BucketSelector";
+import { HoldingsTable } from "./ui/HoldingsTable";
 
 type Mode = "demo" | "live";
 
@@ -38,16 +40,21 @@ export function App() {
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [bucket, setBucket] = useState<BucketId>(() => parseBucketId(readStorage(BUCKET_STORAGE_KEY)));
-  const [customWeights, setCustomWeights] = useState<TargetWeights>(() =>
-    readCustomWeights(readStorage(CUSTOM_STORAGE_KEY)),
+  const [customBucket, setCustomBucket] = useState<CustomBucket>(() =>
+    fallbackBucket(readStoredCustomBucket(readStorage(CUSTOM_STORAGE_KEY))),
   );
-  const [customDraft, setCustomDraft] = useState<Record<string, string>>(() =>
-    draftFromWeights(readCustomWeights(readStorage(CUSTOM_STORAGE_KEY))),
+  const [customDrafts, setCustomDrafts] = useState<CustomCategoryDraft[]>(() =>
+    draftsFromBucket(fallbackBucket(readStoredCustomBucket(readStorage(CUSTOM_STORAGE_KEY)))),
   );
+  const [editingCustom, setEditingCustom] = useState(false);
   const [accountSelection, setAccountSelection] = useState<"all" | string[]>(() =>
     parseAccountSelection(readStorage(ACCOUNTS_STORAGE_KEY)),
   );
   const [customSavedNote, setCustomSavedNote] = useState(false);
+  const [addError, setAddError] = useState<string | null>(null);
+  const [overrides, setOverrides] = useState<ClassificationOverrides>(() =>
+    readOverrides(readStorage("am-i-close-overrides")),
+  );
 
   const refreshLive = useCallback(async (signal?: AbortSignal) => {
     const status = await fetchAuthStatus(signal);
@@ -119,38 +126,33 @@ export function App() {
     return books.filter((book) => allowed.has(book.account.hashValue));
   }, [accountSelection, books]);
 
-  const customCheck = validateCustomWeights(weightsFromDraft(customDraft));
-  const targets =
-    bucket === "custom"
-      ? customCheck.ok
-        ? cloneWeights(weightsFromDraft(customDraft))
-        : customWeightsOrFallback(customWeights)
-      : presetWeights(bucket);
+  const activeCustom = fallbackBucket(customBucket);
+  const categories = bucket === "custom" ? categoriesFromBucket(activeCustom) : CATEGORIES;
+  const targets = bucket === "custom" ? weightsFromBucket(activeCustom) : presetWeights(bucket);
 
   const combined = combineAccountBooks(selectedBooks);
   const report = buildAllocationReport({
     holdings: combined.holdings,
     cash: combined.cash,
     targets,
+    categories,
+    overrides,
   });
 
   const bucketName = bucket === "custom" ? CUSTOM_BUCKET_NAME : BUCKETS[bucket].name;
   const warnings = mode === "live" ? (liveSnapshot?.warnings ?? []) : [];
   const failedBooks = selectedBooks.filter((book) => book.error);
   const hasBook = mode === "demo" || Boolean(auth?.authenticated && liveSnapshot);
-  const customDraftDiffers =
-    bucket === "custom" &&
-    CATEGORIES.some((category) => Number(customDraft[category.id]) !== (targets[category.id] ?? 0));
 
   function saveCustom(): void {
-    const next = weightsFromDraft(customDraft);
-    const check = validateCustomWeights(next);
-    if (!check.ok) return;
-    const cloned = cloneWeights(next);
-    setCustomWeights(cloned);
-    writeStorage(CUSTOM_STORAGE_KEY, serializeCustomWeights(cloned));
+    const next = bucketFromDrafts(customDrafts);
+    if (!validateCustomBucket(next).ok) return;
+    setCustomBucket(next);
+    writeStorage(CUSTOM_STORAGE_KEY, serializeCustomBucket(next));
     setBucket("custom");
+    setEditingCustom(false);
     setCustomSavedNote(true);
+    setAddError(null);
   }
 
   function toggleAccount(hash: string): void {
@@ -265,99 +267,37 @@ export function App() {
           <section className="panel">
             <div className="section-head">
               <h2>Allocation bucket</h2>
-              <p>Pick the target this book is measured against.</p>
+              <p>All three buckets stay visible. Select a card to measure the book against that target.</p>
             </div>
-            <div className="bucket-row" role="group" aria-label="Allocation bucket">
-              <button
-                type="button"
-                className={bucket === "conservative" ? "bucket on" : "bucket"}
-                onClick={() => setBucket("conservative")}
-              >
-                Conservative Growth
-              </button>
-              <button
-                type="button"
-                className={bucket === "aggressive" ? "bucket on" : "bucket"}
-                onClick={() => setBucket("aggressive")}
-              >
-                Aggressive Growth
-              </button>
-              <button
-                type="button"
-                className={bucket === "custom" ? "bucket on" : "bucket"}
-                onClick={() => setBucket("custom")}
-              >
-                Custom
-              </button>
-            </div>
-            {bucket === "custom" ? (
-              <div className="custom-editor">
-                <p>
-                  Set a target percent for each category. The thirteen numbers must sum to 100%. Saved in this browser
-                  only.
-                </p>
-                <div className="custom-grid">
-                  {CATEGORIES.map((category) => (
-                    <label key={category.id} className="custom-field">
-                      <span>{category.name}</span>
-                      <input
-                        inputMode="decimal"
-                        value={customDraft[category.id] ?? ""}
-                        onChange={(event) => {
-                          setCustomSavedNote(false);
-                          setCustomDraft((current) => ({ ...current, [category.id]: event.target.value }));
-                        }}
-                      />
-                    </label>
-                  ))}
-                </div>
-                <div className="custom-actions">
-                  <span className={customCheck.ok ? "sum ok" : "sum bad"}>Sum {customCheck.sum}%</span>
-                  <button type="button" onClick={saveCustom} disabled={!customCheck.ok}>
-                    Save custom targets
-                  </button>
-                  <button
-                    type="button"
-                    className="text-button"
-                    onClick={() => {
-                      const next = presetWeights("conservative");
-                      setCustomDraft(draftFromWeights(next));
-                    }}
-                  >
-                    Start from Conservative
-                  </button>
-                  <button
-                    type="button"
-                    className="text-button"
-                    onClick={() => {
-                      const next = presetWeights("aggressive");
-                      setCustomDraft(draftFromWeights(next));
-                    }}
-                  >
-                    Start from Aggressive
-                  </button>
-                </div>
-                {!customCheck.ok ? (
-                  <ul className="error-list">
-                    {customCheck.errors.map((error) => (
-                      <li key={error}>{error}</li>
-                    ))}
-                  </ul>
-                ) : customSavedNote ? (
-                  <p className="ok-note">Custom targets saved in this browser.</p>
-                ) : (
-                  <p className="ok-note">Custom targets are valid. Save to keep them after reload.</p>
-                )}
-                {customDraftDiffers ? (
-                  <p className="banner">
-                    The table still uses the last valid targets until these custom weights sum to 100%.
-                  </p>
-                ) : null}
-                {bucket === "custom" && !validateCustomWeights(customWeights).ok ? (
-                  <p className="banner danger">Saved custom targets are invalid, so Conservative Growth is shown until you save a valid set.</p>
-                ) : null}
-              </div>
-            ) : null}
+            <BucketSelector
+              bucket={bucket}
+              customBucket={activeCustom}
+              drafts={customDrafts}
+              editing={editingCustom}
+              savedNote={customSavedNote}
+              addError={addError}
+              onSelect={(next) => {
+                setBucket(next);
+                if (next !== "custom") setEditingCustom(false);
+              }}
+              onEdit={() => {
+                setCustomDrafts(draftsFromBucket(activeCustom));
+                setEditingCustom(true);
+                setCustomSavedNote(false);
+                setAddError(null);
+              }}
+              onCancelEdit={() => {
+                setCustomDrafts(draftsFromBucket(activeCustom));
+                setEditingCustom(false);
+                setAddError(null);
+              }}
+              onDraftsChange={(drafts) => {
+                setCustomSavedNote(false);
+                setCustomDrafts(drafts);
+              }}
+              onSave={saveCustom}
+              onAddError={setAddError}
+            />
           </section>
 
           <section className="panel">
@@ -409,8 +349,8 @@ export function App() {
               </h2>
               <p>
                 Percents use the combined total of mapped holdings, Other / unmapped, and cash. Other and cash have a
-                0% target, so leftover cash or a stock that is not in the thirteen categories counts as drift. Tickers
-                inside a category are alternatives, not a stack.
+                0% target. Tickers inside a category are alternatives, not a stack. A custom bucket only maps the
+                categories it still includes.
               </p>
             </div>
             <div className="summary-grid">
@@ -431,67 +371,21 @@ export function App() {
                 <strong>{formatPct(report.closenessScore)}</strong>
               </div>
             </div>
-            <p className="table-hint">On a narrow screen, scroll the table sideways to see drift and rebalance amounts.</p>
-            <div className="table-wrap">
-              <table>
-                <thead>
-                  <tr>
-                    <th>Category</th>
-                    <th>Holdings</th>
-                    <th>Current</th>
-                    <th>Target</th>
-                    <th>Drift</th>
-                    <th>To rebalance</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {report.sleeves.map((row) => (
-                    <tr key={row.id} className={row.id === "other" || row.id === "cash" ? "aside" : ""}>
-                      <td>
-                        <strong>{row.name}</strong>
-                        {row.tickers.length > 0 ? <div className="tickers">{row.tickers.join(" · ")}</div> : null}
-                        {row.id === "other" ? (
-                          <div className="tickers">Not in the thirteen report categories. Target is 0%.</div>
-                        ) : null}
-                        {row.id === "cash" ? (
-                          <div className="tickers">Cash is separate from SGOV. Target is 0%.</div>
-                        ) : null}
-                      </td>
-                      <td>
-                        {row.holdings.length === 0 ? (
-                          "—"
-                        ) : (
-                          <div className="holding-list">
-                            {row.holdings.map((holding) => (
-                              <div key={`${holding.accountHash}:${holding.symbol}`}>
-                                {holding.symbol} {formatMoney(holding.marketValue)}
-                              </div>
-                            ))}
-                          </div>
-                        )}
-                      </td>
-                      <td>
-                        {formatPct(row.currentPct)}
-                        <div className="tickers">{formatMoney(row.currentValue)}</div>
-                      </td>
-                      <td>
-                        {formatPct(row.targetPct)}
-                        <div className="tickers">{formatMoney(row.targetValue)}</div>
-                      </td>
-                      <td className={row.driftPct > 0.05 ? "over" : row.driftPct < -0.05 ? "under" : ""}>
-                        {formatDriftPct(row.driftPct)}
-                      </td>
-                      <td className={row.rebalanceDollars > 0.5 ? "under" : row.rebalanceDollars < -0.5 ? "over" : ""}>
-                        {formatSignedMoney(row.rebalanceDollars, row.id)}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            <HoldingsTable
+              report={report}
+              categories={categories}
+              onOverride={(symbol, categoryId) => {
+                setOverrides((current) => {
+                  const next = setOverride(current, symbol, categoryId);
+                  writeStorage("am-i-close-overrides", serializeOverrides(next));
+                  return next;
+                });
+              }}
+            />
             <p className="disclaimer">
-              Buy and sell amounts are suggestions for how far each sleeve is from the target. This app does not place,
-              replace, or cancel orders.
+              Amount over/under is current net liq minus target net liq. A position's target is its category target split
+              in proportion to that position's current share of the category. This app does not place, replace, or cancel
+              orders.
             </p>
           </section>
         </>
@@ -504,21 +398,4 @@ function readMode(): Mode {
   const saved = readStorage(MODE_STORAGE_KEY);
   if (saved === "live" || saved === "demo") return saved;
   return defaultAppMode();
-}
-
-function draftFromWeights(weights: TargetWeights): Record<string, string> {
-  const draft: Record<string, string> = {};
-  for (const category of CATEGORIES) {
-    draft[category.id] = String(weights[category.id] ?? 0);
-  }
-  return draft;
-}
-
-function weightsFromDraft(draft: Record<string, string>): TargetWeights {
-  const weights: TargetWeights = {};
-  for (const category of CATEGORIES) {
-    const raw = (draft[category.id] ?? "").trim();
-    weights[category.id] = raw === "" ? Number.NaN : Number(raw);
-  }
-  return weights;
 }
