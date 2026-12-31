@@ -29,6 +29,28 @@ export async function fetchHoldings(signal?: AbortSignal): Promise<HoldingsSnaps
   return body as HoldingsSnapshot;
 }
 
+export interface LiveEvent {
+  status: "live" | "polling" | "disconnected";
+  updatedAt: string;
+  snapshot: HoldingsSnapshot | null;
+  reason: string | null;
+}
+
+export function openLiveStream(onEvent: (event: LiveEvent) => void): () => void {
+  const source = new EventSource(apiUrl("/api/live"));
+  source.onmessage = (message) => {
+    try {
+      onEvent(JSON.parse(message.data) as LiveEvent);
+    } catch {
+      // Ignore a malformed event and keep the stream open.
+    }
+  };
+  source.onerror = () => {
+    onEvent({ status: "disconnected", updatedAt: new Date().toISOString(), snapshot: null, reason: "Live stream disconnected." });
+  };
+  return () => source.close();
+}
+
 export async function logoutLive(): Promise<void> {
   const response = await fetch(apiUrl("/api/auth/logout"), { method: "POST" });
   if (!response.ok) throw new Error("Could not sign out");

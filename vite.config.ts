@@ -27,6 +27,14 @@ export default defineConfig(({ mode }) => {
           // Node does not use the macOS trust store, so an mkcert cert for 127.0.0.1
           // fails verification. Only loopback HTTPS skips that check.
           secure: viteProxySecure(proxyTarget),
+          // Server-sent events must not be buffered by the dev proxy.
+          configure: (proxy) => {
+            proxy.on("proxyRes", (proxyRes) => {
+              if (proxyRes.headers["content-type"]?.includes("text/event-stream")) {
+                proxyRes.headers["cache-control"] = "no-store";
+              }
+            });
+          },
         },
       },
     },

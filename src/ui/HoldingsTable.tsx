@@ -16,6 +16,7 @@ export function HoldingsTable(props: {
   report: AllocationReport;
   categories: readonly CategoryDef[];
   onOverride: (symbol: string, categoryId: string | null) => void;
+  changedKeys?: ReadonlySet<string>;
 }) {
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
   const [sortKey, setSortKey] = useState<SortKey>("name");
@@ -88,6 +89,7 @@ export function HoldingsTable(props: {
                 categories={props.categories}
                 onToggle={() => toggle(row.id)}
                 onOverride={props.onOverride}
+                changedKeys={props.changedKeys}
               />
             ))}
             <tr className="totals-row">
@@ -114,6 +116,7 @@ function CategoryBlock(props: {
   categories: readonly CategoryDef[];
   onToggle: () => void;
   onOverride: (symbol: string, categoryId: string | null) => void;
+  changedKeys?: ReadonlySet<string>;
 }) {
   const positions = sortRows(props.row.positions, props.sortKey, props.sortDir);
   const canExpand = props.row.id !== "cash";
@@ -130,7 +133,7 @@ function CategoryBlock(props: {
           )}
           {props.row.tickers.length > 0 ? <div className="tickers">{props.row.tickers.join(" · ")}</div> : null}
         </td>
-        <td>{formatMoney(props.row.netLiq)}</td>
+        <td className={props.changedKeys?.has(props.row.id) ? "flash" : ""}>{formatMoney(props.row.netLiq)}</td>
         <td>{formatMoney(props.row.targetNetLiq)}</td>
         <td className={props.row.amountOverUnder > 0.5 ? "over" : props.row.amountOverUnder < -0.5 ? "under" : ""}>
           {formatOverUnderMoney(props.row.amountOverUnder)}
@@ -177,7 +180,7 @@ function CategoryBlock(props: {
                   ) : null}
                 </div>
               </td>
-              <td>{formatMoney(position.netLiq)}</td>
+              <td className={props.changedKeys?.has(position.holding.symbol) ? "flash" : ""}>{formatMoney(position.netLiq)}</td>
               <td>{formatMoney(position.targetNetLiq)}</td>
               <td className={position.amountOverUnder > 0.5 ? "over" : position.amountOverUnder < -0.5 ? "under" : ""}>
                 {formatOverUnderMoney(position.amountOverUnder)}

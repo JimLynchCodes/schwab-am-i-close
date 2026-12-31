@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { buildAllocationReport, combineAccountBooks } from "../shared/allocation";
 import { BUCKETS, CATEGORIES, CUSTOM_BUCKET_NAME, REPORT_DATE, REPORT_TITLE, REPORT_URL, presetWeights } from "../shared/buckets";
 import {
@@ -20,8 +20,9 @@ import {
   readStoredCustomBucket,
 } from "../shared/preferences";
 import type { AccountHoldings, BucketId, CustomBucket, CustomCategoryDraft, HoldingsSnapshot } from "../shared/types";
-import { fetchAuthStatus, fetchHoldings, logoutLive, type AuthStatus } from "./api";
+import { fetchAuthStatus, fetchHoldings, logoutLive, openLiveStream, type AuthStatus, type LiveEvent } from "./api";
 import { demoAccounts, demoBooks } from "./demoData";
+import { changedValueKeys } from "../shared/liveUpdate";
 import { closenessLabel, formatMoney, formatPct } from "./format";
 import { apiUrl, defaultAppMode } from "./publicConfig";
 import { readStorage, writeStorage } from "./storage";
@@ -56,6 +57,14 @@ export function App() {
   const [overrides, setOverrides] = useState<ClassificationOverrides>(() =>
     readOverrides(readStorage("am-i-close-overrides")),
   );
+  const [demoState, setDemoState] = useState(() => demoBooks);
+  const [liveStatus, setLiveStatus] = useState<LiveEvent["status"]>("disconnected");
+  const [liveUpdatedAt, setLiveUpdatedAt] = useState<string | null>(null);
+  const [paused, setPaused] = useState(false);
+  const [changedKeys, setChangedKeys] = useState<Set<string>>(() => new Set());
+  const previousValues = useRef<Map<string, number>>(new Map());
+  const pausedRef = useRef(false);
+  pausedRef.current = paused;
 
   const refreshLive = useCallback(async (signal?: AbortSignal) => {
     const status = await fetchAuthStatus(signal);
@@ -117,8 +126,8 @@ export function App() {
   }, [mode, refreshLive]);
 
   const books: AccountHoldings[] = useMemo(
-    () => (mode === "demo" ? demoBooks : (liveSnapshot?.books ?? [])),
-    [mode, liveSnapshot],
+    () => (mode === "demo" ? demoState : (liveSnapshot?.books ?? [])),
+    [mode, demoState, liveSnapshot],
   );
   const accounts = mode === "demo" ? demoAccounts : (liveSnapshot?.accounts ?? []);
   const selectedBooks = useMemo(() => {
@@ -139,6 +148,52 @@ export function App() {
     categories,
     overrides,
   });
+
+  useEffect(() => {
+    const next = new Map<string, number>();
+    for (const sleeve of report.sleeves) {
+      next.set(sleeve.id, sleeve.netLiq);
+      for (const position of sleeve.positions) next.set(position.holding.symbol, position.netLiq);
+    }
+    const first = previousValues.current.size === 0;
+    const changed = changedValueKeys(previousValues.current, next);
+    previousValues.current = next;
+    if (first || changed.length === 0) return;
+    setChangedKeys(new Set(changed));
+    const timer = window.setTimeout(() => setChangedKeys(new Set()), 900);
+    return () => window.clearTimeout(timer);
+  }, [report]);
+
+  useEffect(() => {
+    if (mode !== "demo" || paused) return;
+    const timer = window.setInterval(() => {
+      setDemoState((current) => tickDemoBooks(current));
+      setLiveStatus("live");
+      setLiveUpdatedAt(new Date().toISOString());
+    }, 1500);
+    const fill = window.setInterval(() => {
+      setDemoState((current) => fakeDemoFill(current));
+      setLiveUpdatedAt(new Date().toISOString());
+    }, 12000);
+    setLiveStatus("live");
+    return () => {
+      window.clearInterval(timer);
+      window.clearInterval(fill);
+    };
+  }, [mode, paused]);
+
+  useEffect(() => {
+    if (mode !== "live" || !auth?.authenticated) {
+      if (mode !== "demo") setLiveStatus("disconnected");
+      return;
+    }
+    return openLiveStream((event) => {
+      setLiveStatus(event.status);
+      setLiveUpdatedAt(event.updatedAt);
+      if (pausedRef.current || !event.snapshot) return;
+      setLiveSnapshot(event.snapshot);
+    });
+  }, [mode, auth?.authenticated]);
 
   const bucketName = bucket === "custom" ? CUSTOM_BUCKET_NAME : BUCKETS[bucket].name;
   const warnings = mode === "live" ? (liveSnapshot?.warnings ?? []) : [];
@@ -192,6 +247,24 @@ export function App() {
                 ? `${closenessLabel(report.closenessScore)} · ${formatMoney(report.dollarsToMove)} to move`
                 : "Connect Schwab or use Demo to score a book"}
             </span>
+          </div>
+          <div className="live-status">
+            <span className={`live-dot ${paused ? "paused" : liveStatus}`} />
+            <span>{paused ? "Paused" : liveStatus === "live" ? "Live" : liveStatus === "polling" ? "Polling" : "Disconnected"}</span>
+            <span className="tally-note">{liveUpdatedAt ? `Updated ${new Date(liveUpdatedAt).toLocaleTimeString()}` : "Not updated yet"}</span>
+            <button
+              type="button"
+              className="text-button"
+              onClick={() => {
+                setPaused((value) => {
+                  const next = !value;
+                  if (!next && mode === "live") void refreshLive();
+                  return next;
+                });
+              }}
+            >
+              {paused ? "Resume" : "Pause"}
+            </button>
           </div>
           <div className="top-controls">
             <div className="mode" role="group" aria-label="Data source">
@@ -381,6 +454,7 @@ export function App() {
             <HoldingsTable
               report={report}
               categories={categories}
+              changedKeys={changedKeys}
               onOverride={(symbol, categoryId) => {
                 setOverrides((current) => {
                   const next = setOverride(current, symbol, categoryId);
@@ -399,6 +473,31 @@ export function App() {
       )}
     </div>
   );
+}
+
+function tickDemoBooks(books: AccountHoldings[]): AccountHoldings[] {
+  return books.map((book) => ({
+    ...book,
+    holdings: book.holdings.map((holding) => {
+      const drift = 1 + (Math.random() - 0.5) * 0.004;
+      const price = holding.quantity === 0 ? 0 : holding.marketValue / holding.quantity;
+      return { ...holding, marketValue: Math.round(holding.quantity * price * drift * 100) / 100 };
+    }),
+  }));
+}
+
+function fakeDemoFill(books: AccountHoldings[]): AccountHoldings[] {
+  return books.map((book, index) => {
+    if (index !== 0) return book;
+    return {
+      ...book,
+      holdings: book.holdings.map((holding) =>
+        holding.symbol === "SPY"
+          ? { ...holding, quantity: holding.quantity + 1, marketValue: holding.marketValue + holding.marketValue / holding.quantity }
+          : holding,
+      ),
+    };
+  });
 }
 
 function readMode(): Mode {

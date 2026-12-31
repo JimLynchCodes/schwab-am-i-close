@@ -8,6 +8,7 @@ import express, { type NextFunction, type Request, type Response } from "express
 import { callbackNeedsHttps, ensureLocalCerts, resolveSslPaths } from "./certs";
 import { credentialsConfigured, describeMissingLiveSettings, loadConfig } from "./env";
 import { appReturnUrl, authHints, decideCallback, formatAuthorizeLog, maskAuthorizeUrl } from "./oauth";
+import { LiveHub } from "./live";
 import { SchwabClient, SchwabRequestError } from "./schwab";
 
 const config = loadConfig();
@@ -22,6 +23,7 @@ if (config.missingLive.length > 0) {
 }
 for (const warning of config.callbackWarnings) console.warn(warning);
 const schwab = new SchwabClient(config);
+const live = new LiveHub(schwab, config.livePollIntervalMs, config.liveThrottleMs);
 const pendingStates = new Map<string, number>();
 const STATE_TTL_MS = 10 * 60 * 1000;
 
@@ -128,8 +130,19 @@ app.get("/api/auth/callback", async (req, res, next) => {
 });
 
 app.post("/api/auth/logout", (_req, res) => {
+  live.stop();
   schwab.logout();
   res.json({ ok: true });
+});
+
+app.get("/api/live", (req, res) => {
+  res.setHeader("Content-Type", "text/event-stream");
+  res.setHeader("Cache-Control", "no-store");
+  res.setHeader("Connection", "keep-alive");
+  res.setHeader("X-Accel-Buffering", "no");
+  res.flushHeaders();
+  live.addClient(res);
+  req.on("close", () => live.removeClient(res));
 });
 
 app.get("/api/holdings", async (req, res, next) => {

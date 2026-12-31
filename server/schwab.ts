@@ -83,6 +83,21 @@ export class SchwabClient {
     this.accountCache = null;
   }
 
+  async accessToken(): Promise<string> {
+    await this.ensureFreshAccessToken();
+    const tokens = this.store.load();
+    if (!tokens) throw new SchwabRequestError("Not signed in to Schwab", 401);
+    return tokens.accessToken;
+  }
+
+  async userPreference(): Promise<unknown> {
+    const response = await this.request(`${this.config.traderBaseUrl}/userPreference`, { method: "GET" });
+    if (!response.ok) {
+      throw new SchwabRequestError(await this.readErrorMessage(response), response.status);
+    }
+    return response.json();
+  }
+
   async holdingsSnapshot(accountHash?: string): Promise<HoldingsSnapshot> {
     const accounts = await this.listAccounts();
     const selected = accountHash ? accounts.filter((account) => account.hashValue === accountHash) : accounts;

@@ -14,7 +14,9 @@ See how close a [Charles Schwab](https://developer.schwab.com) portfolio is to o
 
 The browser never sees the app secret or the OAuth tokens. A small Express server exchanges the authorization code, refreshes tokens, and proxies the Trader and Market Data APIs. Schwab does not allow browser CORS, and the token endpoint requires the app secret.
 
-Demo mode is the default. It loads a fake two-account book so the buckets, account chips, and custom targets can be tried with no credentials.
+Demo mode is the default. It loads a fake two-account book so the buckets, account chips, and custom targets can be tried with no credentials. In demo mode the page simulates price ticks and an occasional fake fill, and the status line shows Live.
+
+After you sign in, the server opens the Schwab streamer and keeps the access token on the server. While that stream is healthy, the page updates from Level 1 quotes and from account-activity events. Positions are refetched when an order or position change arrives. The server does not poll on a timer while the stream is connected. If the stream is unavailable or disconnects, the status line shows Polling and the server refetches positions until the stream reconnects. Pause freezes the figures on the page.
 
 Licensed under MIT. See [LICENSE](LICENSE).
 
@@ -90,7 +92,7 @@ npm install
 
 ### 3. Try demo mode first
 
-Demo mode is a fake portfolio. It does not talk to Schwab.
+Demo mode is a fake portfolio. It does not talk to Schwab. Prices tick on their own, and a fake SPY fill appears about every 12 seconds, so the Live status and the value highlight can be checked without credentials.
 
 ```bash
 npm run dev
@@ -213,6 +215,8 @@ That error means the browser opened `https://127.0.0.1:3001` and the process on 
 | `HOST`, `SERVER_PORT` | no | Where the API listens. Default `127.0.0.1` and `3001` |
 | `TOKEN_STORE_PATH` | no | Where the login token is saved. Default `./data/tokens.json` |
 | `SCHWAB_MAX_REQUESTS_PER_MINUTE`, `SCHWAB_MIN_INTERVAL_MS` | no | How fast reads are sent. Defaults `100` and `600` |
+| `LIVE_POLL_INTERVAL_MS` | no | How often positions are refetched while the stream is down. Default `5000`. Unused while the stream is live |
+| `LIVE_UI_THROTTLE_MS` | no | Minimum gap between live quote updates sent to the page. Default `500` |
 | `VITE_API_BASE_URL` | no | Leave empty. The page then calls `/api` on the same address |
 | `VITE_DEMO_MODE_DEFAULT` | no | `demo` or `live` the first time you open the page |
 | `VITE_DEV_SERVER_HOST`, `VITE_DEV_SERVER_PORT` | no | The web page address. Default `127.0.0.1` and `5173` |
