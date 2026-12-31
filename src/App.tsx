@@ -176,6 +176,7 @@ export function App() {
       setLiveUpdatedAt(new Date().toISOString());
     }, 12000);
     setLiveStatus("live");
+    setLiveUpdatedAt(new Date().toISOString());
     return () => {
       window.clearInterval(timer);
       window.clearInterval(fill);
