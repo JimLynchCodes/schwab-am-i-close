@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { applyQuotesToHoldings, holdingsFromSchwabAccount } from "./holdings";
 
-const account = { hashValue: "hash-a", label: "••••4821" };
+const account = { hashValue: "hash-a", label: "Account: ••••••••", accountNumber: "10004821" };
 
 describe("Schwab holdings parser", () => {
   it("reads cash, signed quantity, and market value from an account payload", () => {

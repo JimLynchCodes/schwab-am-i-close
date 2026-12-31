@@ -5,31 +5,23 @@ export interface AccountNumberRow {
   hashValue: string;
 }
 
-/** Last-four mask. The full account number is never returned to the browser. */
-export function maskAccountNumber(accountNumber: string): string {
-  const compact = accountNumber.replace(/\s+/g, "");
-  const tail = compact.slice(-4);
-  return `••••${tail || "????"}`;
+/** Fixed-length mask. The hidden display never shows digits or the real length. */
+export const ACCOUNT_DOT_MASK = "••••••••";
+
+export function hiddenAccountLabel(): string {
+  return `Account: ${ACCOUNT_DOT_MASK}`;
 }
 
 /**
- * Labels are the masked account number. If two accounts share the same last four,
- * the last four of the hash are appended so the selector can tell them apart.
- * The plaintext account number prefix is not included.
+ * Keeps the full account number for the reveal control.
+ * The default label is "Account:" plus a fixed dot mask, with no digits.
  */
 export function labelAccounts(rows: AccountNumberRow[]): AccountSummary[] {
-  const masked = rows.map((row) => maskAccountNumber(row.accountNumber));
-  const counts = new Map<string, number>();
-  for (const label of masked) counts.set(label, (counts.get(label) ?? 0) + 1);
-  return rows.map((row, index) => {
-    const base = masked[index] ?? "••••????";
-    const collision = (counts.get(base) ?? 0) > 1;
-    const hashTail = row.hashValue.slice(-4);
-    return {
-      hashValue: row.hashValue,
-      label: collision ? `${base} · ${hashTail}` : base,
-    };
-  });
+  return rows.map((row) => ({
+    hashValue: row.hashValue,
+    accountNumber: row.accountNumber.replace(/\s+/g, ""),
+    label: hiddenAccountLabel(),
+  }));
 }
 
 export interface AccountProfile {

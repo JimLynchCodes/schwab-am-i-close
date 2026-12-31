@@ -2,7 +2,9 @@
 
 export interface AccountSummary {
   hashValue: string;
-  /** Masked account number, for example ••••1234. */
+  /** Full account number. The UI hides it behind a fixed dot mask until the user reveals it. */
+  accountNumber: string;
+  /** Non-digit label for logs and fallbacks. Never includes account-number digits. */
   label: string;
   type?: string | null;
   nickname?: string | null;

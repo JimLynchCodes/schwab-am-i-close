@@ -1,8 +1,8 @@
 import type { AccountHoldings, AccountSummary, Holding } from "../shared/types";
 
 export const demoAccounts: AccountSummary[] = [
-  { hashValue: "demo-brokerage", label: "••••4821", type: "MARGIN", nickname: "Brokerage" },
-  { hashValue: "demo-ira", label: "••••9094", type: "IRA", nickname: "Retirement" },
+  { hashValue: "demo-brokerage", accountNumber: "10004821", label: "Account: ••••••••", type: "MARGIN", nickname: "Brokerage" },
+  { hashValue: "demo-ira", accountNumber: "20009094", label: "Account: ••••••••", type: "IRA", nickname: "Retirement" },
 ];
 
 function lot(
