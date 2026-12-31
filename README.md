@@ -231,7 +231,7 @@ Node 20 or newer.
 
 - Position value uses Schwab `marketValue` when the account payload includes it. If that field is missing, the app asks Market Data for a quote and marks the position from quantity × mark. If the quote also fails, that position stays at $0 and a warning is shown.
 - Cash prefers `currentBalances.cashBalance`. If that field is missing, cash is `liquidationValue` minus the sum of position market values.
-- Full account numbers never leave the server. The page only sees a last-four mask.
+- The page receives the full account number so the eye button can reveal it. By default the UI shows `Account:` and a fixed eight-dot mask, with no digits. Account numbers are not written to the server log. Demo mode uses fake account numbers.
 - Refresh tokens follow Schwab's documented lifetime of about 7 days. The page warns when less than 24 hours remain.
 - The report weights are illustrations from Froth City, not a model portfolio and not advice.
 

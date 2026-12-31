@@ -27,6 +27,7 @@ import { apiUrl, defaultAppMode } from "./publicConfig";
 import { readStorage, writeStorage } from "./storage";
 import { readOverrides, serializeOverrides, setOverride } from "../shared/classify";
 import type { ClassificationOverrides } from "../shared/types";
+import { AccountNumber } from "./ui/AccountNumber";
 import { BucketSelector } from "./ui/BucketSelector";
 import { HoldingsTable } from "./ui/HoldingsTable";
 
@@ -317,22 +318,28 @@ export function App() {
                 const on =
                   accountSelection === "all" || accountSelection.includes(account.hashValue);
                 return (
-                  <button
+                  <div
                     key={account.hashValue}
-                    type="button"
                     className={on && accountSelection !== "all" ? "chip on" : "chip"}
-                    onClick={() => toggleAccount(account.hashValue)}
                   >
-                    {account.label}
-                    {account.nickname ? ` · ${account.nickname}` : ""}
-                    {account.type ? ` · ${account.type}` : ""}
-                  </button>
+                    <AccountNumber accountNumber={account.accountNumber} />
+                    <button
+                      type="button"
+                      className="chip-select"
+                      aria-pressed={on && accountSelection !== "all"}
+                      onClick={() => toggleAccount(account.hashValue)}
+                    >
+                      {account.nickname ?? "Select"}
+                      {account.type ? ` · ${account.type}` : ""}
+                    </button>
+                  </div>
                 );
               })}
             </div>
             {failedBooks.map((book) => (
-              <p key={book.account.hashValue} className="banner danger">
-                {book.account.label}: {book.error}
+              <p key={book.account.hashValue} className="banner danger account-error">
+                <AccountNumber accountNumber={book.account.accountNumber} />
+                <span>: {book.error}</span>
               </p>
             ))}
             {warnings.map((warning) => (
