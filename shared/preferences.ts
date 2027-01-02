@@ -45,14 +45,4 @@ export function customWeightsOrFallback(weights: TargetWeights): TargetWeights {
   return Object.keys(next).length > 0 ? next : presetWeights("conservative");
 }
 
-export function parseAccountSelection(raw: string | null | undefined): "all" | string[] {
-  if (!raw || raw === "all") return "all";
-  try {
-    const parsed = JSON.parse(raw) as unknown;
-    if (!Array.isArray(parsed)) return "all";
-    const hashes = parsed.filter((item): item is string => typeof item === "string" && item.length > 0);
-    return hashes.length > 0 ? hashes : "all";
-  } catch {
-    return "all";
-  }
-}
+export { parseAccountSelection } from "./accountSelection";

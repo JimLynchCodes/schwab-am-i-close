@@ -27,6 +27,7 @@ describe("saved preferences", () => {
   it("reads an account selection list", () => {
     expect(parseAccountSelection(null)).toBe("all");
     expect(parseAccountSelection("all")).toBe("all");
-    expect(parseAccountSelection('["hash-a","hash-b"]')).toEqual(["hash-a", "hash-b"]);
+    expect(parseAccountSelection('["hash-a"]')).toBe("hash-a");
+    expect(parseAccountSelection('["hash-a","hash-b"]')).toBe("all");
   });
 });

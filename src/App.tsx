@@ -10,11 +10,20 @@ import {
   weightsFromBucket,
 } from "../shared/customBucket";
 import {
+  booksForSelection,
+  parseAccountSelection,
+  selectAccount,
+  selectAllAccounts,
+  selectionStillPresent,
+  serializeAccountSelection,
+  showingLabel,
+  type AccountSelection,
+} from "../shared/accountSelection";
+import {
   ACCOUNTS_STORAGE_KEY,
   BUCKET_STORAGE_KEY,
   CUSTOM_STORAGE_KEY,
   MODE_STORAGE_KEY,
-  parseAccountSelection,
   parseBucketId,
   customBucketOrFallback as fallbackBucket,
   readStoredCustomBucket,
@@ -49,7 +58,7 @@ export function App() {
     draftsFromBucket(fallbackBucket(readStoredCustomBucket(readStorage(CUSTOM_STORAGE_KEY)))),
   );
   const [editingCustom, setEditingCustom] = useState(false);
-  const [accountSelection, setAccountSelection] = useState<"all" | string[]>(() =>
+  const [accountSelection, setAccountSelection] = useState<AccountSelection>(() =>
     parseAccountSelection(readStorage(ACCOUNTS_STORAGE_KEY)),
   );
   const [customSavedNote, setCustomSavedNote] = useState(false);
@@ -103,7 +112,7 @@ export function App() {
   }, [bucket]);
 
   useEffect(() => {
-    writeStorage(ACCOUNTS_STORAGE_KEY, accountSelection === "all" ? "all" : JSON.stringify(accountSelection));
+    writeStorage(ACCOUNTS_STORAGE_KEY, serializeAccountSelection(accountSelection));
   }, [accountSelection]);
 
   useEffect(() => {
@@ -130,11 +139,11 @@ export function App() {
     [mode, demoState, liveSnapshot],
   );
   const accounts = mode === "demo" ? demoAccounts : (liveSnapshot?.accounts ?? []);
-  const selectedBooks = useMemo(() => {
-    if (accountSelection === "all") return books;
-    const allowed = new Set(accountSelection);
-    return books.filter((book) => allowed.has(book.account.hashValue));
-  }, [accountSelection, books]);
+  const activeSelection = selectionStillPresent(accountSelection, accounts);
+  const selectedBooks = useMemo(
+    () => booksForSelection(books, activeSelection),
+    [activeSelection, books],
+  );
 
   const activeCustom = fallbackBucket(customBucket);
   const categories = bucket === "custom" ? categoriesFromBucket(activeCustom) : CATEGORIES;
@@ -212,14 +221,8 @@ export function App() {
     setAddError(null);
   }
 
-  function toggleAccount(hash: string): void {
-    setAccountSelection((current) => {
-      const allHashes = accounts.map((account) => account.hashValue);
-      if (current === "all") return [hash];
-      const next = current.includes(hash) ? current.filter((item) => item !== hash) : [...current, hash];
-      if (next.length === 0 || next.length === allHashes.length) return "all";
-      return next;
-    });
+  function chooseAccount(hash: string): void {
+    setAccountSelection(selectAccount(hash));
   }
 
   return (
@@ -378,31 +381,32 @@ export function App() {
           <section className="panel">
             <div className="section-head">
               <h2>Accounts</h2>
-              <p>All accounts are included until you narrow the chips.</p>
+              <p>Choose All accounts, or one account. A single account shows only its own positions and totals.</p>
             </div>
-            <div className="account-filter">
+            <div className="account-filter" role="radiogroup" aria-label="Account selection">
               <button
                 type="button"
-                className={accountSelection === "all" ? "chip on" : "chip"}
-                onClick={() => setAccountSelection("all")}
+                role="radio"
+                aria-checked={activeSelection === "all"}
+                className={activeSelection === "all" ? "chip on" : "chip"}
+                onClick={() => setAccountSelection(selectAllAccounts())}
               >
+                {activeSelection === "all" ? <span aria-hidden="true">✓ </span> : null}
                 All
               </button>
               {accounts.map((account) => {
-                const on =
-                  accountSelection === "all" || accountSelection.includes(account.hashValue);
+                const on = activeSelection === account.hashValue;
                 return (
-                  <div
-                    key={account.hashValue}
-                    className={on && accountSelection !== "all" ? "chip on" : "chip"}
-                  >
+                  <div key={account.hashValue} className={on ? "chip on" : "chip"}>
                     <AccountNumber accountNumber={account.accountNumber} />
                     <button
                       type="button"
+                      role="radio"
+                      aria-checked={on}
                       className="chip-select"
-                      aria-pressed={on && accountSelection !== "all"}
-                      onClick={() => toggleAccount(account.hashValue)}
+                      onClick={() => chooseAccount(account.hashValue)}
                     >
+                      {on ? <span aria-hidden="true">✓ </span> : null}
                       {account.nickname ?? "Select"}
                       {account.type ? ` · ${account.type}` : ""}
                     </button>
@@ -428,6 +432,7 @@ export function App() {
               <h2>
                 {bucketName} · {formatMoney(report.totalValue)}
               </h2>
+              <p className="showing-label">{showingLabel(activeSelection, accounts)}</p>
               <p>
                 Percents use the combined total of mapped holdings, Other / unmapped, and cash. Other and cash have a
                 0% target. Tickers inside a category are alternatives, not a stack. A custom bucket only maps the
