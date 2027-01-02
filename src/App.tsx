@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { buildAllocationReport, combineAccountBooks } from "../shared/allocation";
+import { openOrderNotional } from "../shared/orders";
 import { BUCKETS, CATEGORIES, CUSTOM_BUCKET_NAME, REPORT_DATE, REPORT_TITLE, REPORT_URL, presetWeights } from "../shared/buckets";
 import {
   bucketFromDrafts,
@@ -157,6 +158,11 @@ export function App() {
     categories,
     overrides,
   });
+  const quoteMarks: Record<string, number> = {};
+  for (const holding of combined.holdings) {
+    if (holding.quantity !== 0) quoteMarks[holding.symbol] = Math.abs(holding.marketValue / holding.quantity);
+  }
+  const openOrdersValue = openOrderNotional(combined.openOrders, quoteMarks);
 
   useEffect(() => {
     const next = new Map<string, number>();
@@ -434,12 +440,29 @@ export function App() {
               </h2>
               <p className="showing-label">{showingLabel(activeSelection, accounts)}</p>
               <p>
-                Percents use the combined total of mapped holdings, Other / unmapped, and cash. Other and cash have a
-                0% target. Tickers inside a category are alternatives, not a stack. A custom bucket only maps the
-                categories it still includes.
+                Net liq is long market value plus cash plus short market value. Short market value is negative, so the
+                total is longs + cash − short liability. Percents use that net liq. Shorts, Other, and cash have a 0%
+                target. Open orders are shown separately and are not part of net liq. Tickers inside a category are
+                alternatives, not a stack. A custom bucket only maps the categories it still includes.
               </p>
             </div>
             <div className="summary-grid">
+              <div>
+                <span className="pref-label">Long market value</span>
+                <strong>{formatMoney(report.longMarketValue)}</strong>
+              </div>
+              <div>
+                <span className="pref-label">Short market value</span>
+                <strong>{formatMoney(report.shortMarketValue)}</strong>
+              </div>
+              <div>
+                <span className="pref-label">Open orders</span>
+                <strong>{formatMoney(openOrdersValue)}</strong>
+              </div>
+              <div>
+                <span className="pref-label">Cash</span>
+                <strong>{formatMoney(report.cashValue)}</strong>
+              </div>
               <div>
                 <span className="pref-label">Mapped</span>
                 <strong>{formatMoney(report.mappedValue)}</strong>
@@ -447,10 +470,6 @@ export function App() {
               <div>
                 <span className="pref-label">Other / unmapped</span>
                 <strong>{formatMoney(report.otherValue)}</strong>
-              </div>
-              <div>
-                <span className="pref-label">Cash</span>
-                <strong>{formatMoney(report.cashValue)}</strong>
               </div>
               <div>
                 <span className="pref-label">Closeness</span>

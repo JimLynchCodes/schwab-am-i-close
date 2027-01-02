@@ -77,6 +77,7 @@ export const BUCKETS: Record<
 
 export const CUSTOM_BUCKET_NAME = "Custom";
 
+export const SHORTS_SLEEVE = { id: "shorts" as const, name: "Shorts" };
 export const OTHER_SLEEVE = { id: "other" as const, name: "Other / unmapped" };
 export const CASH_SLEEVE = { id: "cash" as const, name: "Cash" };
 

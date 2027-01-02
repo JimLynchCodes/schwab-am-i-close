@@ -33,10 +33,22 @@ export type SortDir = "asc" | "desc";
 
 export type ClassificationOverrides = Record<string, string>;
 
+export interface OpenOrder {
+  symbol: string;
+  /** Shares or contracts still open. Uses remainingQuantity when Schwab sends it. */
+  quantity: number;
+  orderType: string;
+  /** Limit or stop price. Null for market-style orders, which use the current quote. */
+  price: number | null;
+  accountHash: string;
+}
+
 export interface AccountHoldings {
   account: AccountSummary;
   cash: number;
   holdings: Holding[];
+  /** Open orders for this account. Notional is computed separately and is not part of net liq. */
+  openOrders: OpenOrder[];
   /** Set when this account's positions request failed. Other accounts are still returned. */
   error: string | null;
 }
@@ -68,7 +80,7 @@ export type CategoryId = string;
 
 export type BucketId = "conservative" | "aggressive" | "custom";
 
-export type SleeveId = CategoryId | "other" | "cash";
+export type SleeveId = CategoryId | "shorts" | "other" | "cash";
 
 export interface CategoryDef {
   id: CategoryId;

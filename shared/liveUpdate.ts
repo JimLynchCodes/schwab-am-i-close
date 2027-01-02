@@ -27,6 +27,9 @@ export function heldSymbols(books: readonly AccountHoldings[]): string[] {
     for (const holding of book.holdings) {
       if (holding.symbol) symbols.add(holding.symbol);
     }
+    for (const order of book.openOrders ?? []) {
+      if (order.symbol) symbols.add(order.symbol);
+    }
   }
   return [...symbols].sort();
 }

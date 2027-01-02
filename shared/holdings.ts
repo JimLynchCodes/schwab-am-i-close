@@ -90,7 +90,7 @@ function holdingFromPosition(
   const shortQuantity = positiveQuantity(record.shortQuantity);
   const quantity = longQuantity - shortQuantity;
   if (quantity === 0 && longQuantity === 0 && shortQuantity === 0) return null;
-  const marketValue = signedMarketValue(record, quantity);
+  const marketValue = signedMarketValue(record, quantity, shortQuantity > 0);
   const instrument = instrumentRecord(record);
   return {
     symbol,
@@ -124,9 +124,15 @@ function firstText(
   return null;
 }
 
-function signedMarketValue(record: Record<string, unknown>, quantity: number): number {
+function signedMarketValue(record: Record<string, unknown>, quantity: number, short: boolean): number {
   const marketValue = numericField(record, "marketValue");
-  if (marketValue != null) return marketValue;
+  if (marketValue != null) {
+    // Schwab normally sends a negative marketValue for a short. If a payload
+    // sends the liability as a positive number, store it as negative so net liq
+    // stays longs + cash - short liability.
+    if (short && marketValue > 0) return -marketValue;
+    return marketValue;
+  }
   const averagePrice = numericField(record, "averagePrice");
   if (averagePrice != null) return quantity * averagePrice;
   return 0;

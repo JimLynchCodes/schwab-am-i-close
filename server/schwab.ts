@@ -6,7 +6,8 @@ import {
   symbolsMissingMarketValue,
 } from "../shared/holdings";
 import { RequestPacer } from "../shared/rateLimit";
-import type { AccountHoldings, AccountSummary, HoldingsSnapshot } from "../shared/types";
+import { openOrdersFromSchwab } from "../shared/orders";
+import type { AccountHoldings, AccountSummary, HoldingsSnapshot, OpenOrder } from "../shared/types";
 import type { AppConfig } from "./env";
 import { buildAuthorizeUrl } from "./oauth";
 import { TokenStore, refreshExpiresAt, type StoredTokens } from "./tokens";
@@ -119,6 +120,7 @@ export class SchwabClient {
             account,
             cash: 0,
             holdings: [],
+            openOrders: [],
             error: message,
           };
         }
@@ -168,15 +170,40 @@ export class SchwabClient {
         );
       }
     }
+    let openOrders: OpenOrder[] = [];
+    try {
+      openOrders = await this.loadOpenOrders(labeled.hashValue);
+    } catch (error) {
+      warnings.push(
+        `${labeled.label}: open orders failed (${error instanceof Error ? error.message : "unknown error"}). The open-order total stays at $0 until orders can be read.`,
+      );
+    }
     return {
       book: {
         account: labeled,
         cash: parsed.cash,
         holdings,
+        openOrders,
         error: null,
       },
       warnings,
     };
+  }
+
+  private async loadOpenOrders(accountHash: string): Promise<OpenOrder[]> {
+    const to = new Date();
+    const from = new Date(to.getTime() - 59 * 24 * 60 * 60 * 1000);
+    const params = new URLSearchParams({
+      fromEnteredTime: from.toISOString(),
+      toEnteredTime: to.toISOString(),
+      maxResults: "3000",
+    });
+    const url = `${this.config.traderBaseUrl}/accounts/${encodeURIComponent(accountHash)}/orders?${params.toString()}`;
+    const response = await this.request(url, { method: "GET" });
+    if (!response.ok) {
+      throw new SchwabRequestError(await this.readErrorMessage(response), response.status);
+    }
+    return openOrdersFromSchwab(await response.json(), accountHash);
   }
 
   private async listAccounts(): Promise<AccountSummary[]> {

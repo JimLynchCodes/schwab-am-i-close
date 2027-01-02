@@ -234,7 +234,12 @@ Node 20 or newer.
 ## Assumptions
 
 - Position value uses Schwab `marketValue` when the account payload includes it. If that field is missing, the app asks Market Data for a quote and marks the position from quantity × mark. If the quote also fails, that position stays at $0 and a warning is shown.
+- A short is a position with Schwab `shortQuantity` greater than zero. The app stores that as a negative quantity. Schwab `marketValue` for a short is normally negative. If a payload sends that liability as a positive number, the app stores it as negative.
+- Shorts are their own category with a 0% target. They are not left in the mapped category for that ticker. A saved reclassification does not move a short out of Shorts. The override applies again only if the position becomes long.
+- Net liq is long market value + cash + short market value. Because short market value is negative, this is longs + cash − short liability, the same idea as Schwab `liquidationValue`. Percents use that net liq. Shorts, Other / unmapped, and cash each have a 0% target.
 - Cash prefers `currentBalances.cashBalance`. If that field is missing, cash is `liquidationValue` minus the sum of position market values.
+- Open-order notional is not a balance field. The server reads `GET /accounts/{accountHash}/orders` for the last 59 days and keeps orders whose status is still open, including `WORKING` and `QUEUED`. A limit or stop order uses remaining quantity × `price` or `stopPrice`. A market order uses remaining quantity × the current quote. Open orders are not included in net liq.
+- The long, short, open-order, and cash totals follow the exclusive account selection and update when live quotes or a refreshed snapshot arrive.
 - The page receives the full account number so the eye button can reveal it. By default the UI shows `Account:` and a fixed eight-dot mask, with no digits. Account numbers are not written to the server log. Demo mode uses fake account numbers.
 - Refresh tokens follow Schwab's documented lifetime of about 7 days. The page warns when less than 24 hours remain.
 - The report weights are illustrations from Froth City, not a model portfolio and not advice.

@@ -154,6 +154,9 @@ function CategoryBlock(props: {
                   {position.holding.description ?? position.holding.assetType ?? ""} · share of category{" "}
                   {formatPct(position.shareOfCategoryPct)} · share of book {formatPct(position.shareOfPortfolioPct)}
                 </div>
+                {props.row.id === "shorts" ? (
+                  <div className="tickers">Shorts stay in this category. A reclassification applies only if the position becomes long.</div>
+                ) : (
                 <div className="reclass">
                   <label>
                     Reclassify
@@ -179,6 +182,7 @@ function CategoryBlock(props: {
                     </button>
                   ) : null}
                 </div>
+                )}
               </td>
               <td className={props.changedKeys?.has(position.holding.symbol) ? "flash" : ""}>{formatMoney(position.netLiq)}</td>
               <td>{formatMoney(position.targetNetLiq)}</td>

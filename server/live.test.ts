@@ -46,6 +46,7 @@ const snapshot: HoldingsSnapshot = {
     {
       account: { hashValue: "a", accountNumber: "10004821", label: "Account: ••••••••" },
       cash: 100,
+      openOrders: [],
       error: null,
       holdings: [
         {
