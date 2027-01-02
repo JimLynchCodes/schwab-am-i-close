@@ -11,7 +11,8 @@
 
 import { CASH_SLEEVE, CATEGORIES, OTHER_SLEEVE, SHORTS_SLEEVE, cloneWeights, weightsSum } from "./buckets";
 import { classifyHolding } from "./classify";
-import { isShortPosition } from "./shorts";
+import { effectiveExposure, isInverseEtf } from "./gearedEtfs";
+import { isShortExposure, isShortPosition } from "./shorts";
 import type {
   CategoryDef,
   CategoryId,
@@ -75,6 +76,8 @@ export interface AllocationReport {
   longMarketValue: number;
   /** Negative when shorts are open. */
   shortMarketValue: number;
+  /** Short share value plus inverse ETF market value times its daily leverage. */
+  effectiveShortExposure: number;
   /** 100 means every sleeve matches its target. 0 means the books are fully inverted. */
   closenessScore: number;
   /** Half the sum of absolute dollar drifts. The cash that would have to move. */
@@ -157,7 +160,7 @@ export function mergeHoldingsBySymbol(holdings: readonly Holding[]): Holding[] {
   const merged = new Map<string, Holding>();
   for (const holding of holdings) {
     const symbol = holding.symbol.trim().toUpperCase();
-    const key = `${isShortPosition(holding) ? "short" : "long"}:${symbol}`;
+    const key = `${isShortExposure(holding) ? "short" : "long"}:${symbol}`;
     const existing = merged.get(key);
     if (!existing) {
       merged.set(key, { ...holding, symbol });
@@ -194,7 +197,7 @@ export function buildAllocationReport(input: {
     // A short stays in Shorts. A saved reclassification applies only while the
     // position is long, so an override cannot hide a short liability inside a
     // mapped category.
-    if (isShortPosition(lot.holding)) shortLots.push(lot);
+    if (isShortExposure(lot.holding)) shortLots.push(lot);
     else if (lot.categoryId && byCategory.has(lot.categoryId)) byCategory.get(lot.categoryId)!.push(lot);
     else otherLots.push(lot);
   }
@@ -214,7 +217,17 @@ export function buildAllocationReport(input: {
   const cashValue = roundCents(input.cash);
   const totalValue = roundCents(mappedValue + shortValue + otherValue + cashValue);
   const longMarketValue = roundCents(
-    input.holdings.filter((holding) => !isShortPosition(holding)).reduce((sum, holding) => sum + holding.marketValue, 0),
+    input.holdings.filter((holding) => !isShortExposure(holding)).reduce((sum, holding) => sum + holding.marketValue, 0),
+  );
+  const inverseMarketValue = input.holdings
+    .filter((holding) => isInverseEtf(holding))
+    .reduce((sum, holding) => sum + holding.marketValue, 0);
+  const shortShareValue = input.holdings
+    .filter((holding) => isShortPosition(holding) && !isInverseEtf({ ...holding, quantity: Math.abs(holding.quantity) }))
+    .reduce((sum, holding) => sum + holding.marketValue, 0);
+  const shortMarketValue = roundCents(shortShareValue - inverseMarketValue);
+  const effectiveShortExposure = roundCents(
+    input.holdings.filter((holding) => isShortExposure(holding)).reduce((sum, holding) => sum + effectiveExposure(holding), 0),
   );
 
   const sleeves: SleeveRow[] = categories.map((category) =>
@@ -277,7 +290,8 @@ export function buildAllocationReport(input: {
     otherValue,
     cashValue,
     longMarketValue,
-    shortMarketValue: shortValue,
+    shortMarketValue,
+    effectiveShortExposure,
     closenessScore,
     dollarsToMove,
     sleeves,

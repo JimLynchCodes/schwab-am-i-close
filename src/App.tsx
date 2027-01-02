@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { buildAllocationReport, combineAccountBooks } from "../shared/allocation";
 import { openOrderNotional } from "../shared/orders";
+import { isLeveragedEtf, LEVERAGED_WARNING } from "../shared/gearedEtfs";
 import { BUCKETS, CATEGORIES, CUSTOM_BUCKET_NAME, REPORT_DATE, REPORT_TITLE, REPORT_URL, presetWeights } from "../shared/buckets";
 import {
   bucketFromDrafts,
@@ -168,6 +169,8 @@ export function App() {
     if (holding.quantity !== 0) quoteMarks[holding.symbol] = Math.abs(holding.marketValue / holding.quantity);
   }
   const openOrdersValue = openOrderNotional(combined.openOrders, quoteMarks);
+  const leveragedHoldings = combined.holdings.filter((holding) => isLeveragedEtf(holding));
+  const leveragedValue = leveragedHoldings.reduce((sum, holding) => sum + holding.marketValue, 0);
 
   useEffect(() => {
     const next = new Map<string, number>();
@@ -459,6 +462,7 @@ export function App() {
               <div>
                 <span className="pref-label">Short market value</span>
                 <strong>{formatMoney(report.shortMarketValue)}</strong>
+                <span className="tally-note">Effective {formatMoney(report.effectiveShortExposure)}</span>
               </div>
               <div>
                 <span className="pref-label">Open orders</span>
@@ -481,6 +485,12 @@ export function App() {
                 <strong>{formatPct(report.closenessScore)}</strong>
               </div>
             </div>
+            {leveragedHoldings.length > 0 ? (
+              <p className="banner leverage-warning" title={LEVERAGED_WARNING}>
+                Leveraged ETFs: {leveragedHoldings.map((holding) => holding.symbol).join(", ")} · combined{" "}
+                {formatMoney(leveragedValue)}. {LEVERAGED_WARNING}
+              </p>
+            ) : null}
             <HoldingsTable
               report={report}
               categories={categories}

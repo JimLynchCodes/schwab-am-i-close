@@ -11,8 +11,14 @@ describe("demo books", () => {
       cash: combined.cash,
       targets: CONSERVATIVE_WEIGHTS,
     });
-    expect(report.totalValue).toBe(148_000);
-    expect(report.shortMarketValue).toBe(-2_000);
+    expect(report.totalValue).toBe(151_000);
+    expect(report.shortMarketValue).toBe(-3_500);
+    expect(report.sleeves.find((row) => row.id === "shorts")?.holdings.some((holding) => holding.symbol === "TSLS")).toBe(
+      true,
+    );
+    expect(report.sleeves.find((row) => row.id === "semis")?.holdings.some((holding) => holding.symbol === "SOXL")).toBe(
+      true,
+    );
     expect(report.otherValue).toBe(1_000);
     expect(report.cashValue).toBe(10_000);
     expect(report.sleeves.find((row) => row.id === "shorts")?.holdings.some((holding) => holding.symbol === "TSLA")).toBe(

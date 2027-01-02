@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import type { AllocationReport, SleeveRow } from "../../shared/allocation";
 import { sortRows, nextSort } from "../../shared/sort";
 import type { CategoryDef, SortDir, SortKey } from "../../shared/types";
+import { inverseTag, isLeveragedEtf, LEVERAGED_WARNING } from "../../shared/gearedEtfs";
 import { formatDriftPct, formatMoney, formatPct } from "../format";
 
 const SORTS: Array<{ key: SortKey; label: string }> = [
@@ -149,7 +150,13 @@ function CategoryBlock(props: {
                 <div className="position-name">
                   <strong>{position.holding.symbol}</strong>
                   {position.overridden ? <span className="override-tag">Overridden</span> : null}
+                  {isLeveragedEtf(position.holding) ? (
+                    <span className="leverage-badge" title={LEVERAGED_WARNING}>
+                      Leveraged
+                    </span>
+                  ) : null}
                 </div>
+                {inverseTag(position.holding) ? <div className="tickers">{inverseTag(position.holding)}</div> : null}
                 <div className="tickers">
                   {position.holding.description ?? position.holding.assetType ?? ""} · share of category{" "}
                   {formatPct(position.shareOfCategoryPct)} · share of book {formatPct(position.shareOfPortfolioPct)}

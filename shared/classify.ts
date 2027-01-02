@@ -19,6 +19,7 @@
 import { CATEGORIES, normalizeSymbol } from "./buckets";
 import { migrateOverrides } from "./categoryNames";
 import { mapTickerInCategories } from "./customBucket";
+import { longCategoryForGearedEtf } from "./gearedEtfs";
 import type { CategoryDef, ClassificationOverrides, ClassificationSource, Holding, KnownCategoryId } from "./types";
 
 export const STOCK_TICKERS: Record<KnownCategoryId, readonly string[]> = {
@@ -80,6 +81,10 @@ export function automaticCategory(
   holding: Holding,
   categories: readonly CategoryDef[],
 ): Omit<Classification, "overridden" | "automaticCategoryId"> & { automaticCategoryId?: string | null } {
+  const gearedCategory = longCategoryForGearedEtf(holding);
+  if (gearedCategory && categories.some((category) => category.id === gearedCategory)) {
+    return { categoryId: gearedCategory, source: "category-ticker", automaticCategoryId: gearedCategory };
+  }
   const fromBucket = mapTickerInCategories(holding.symbol, categories);
   if (fromBucket) {
     return { categoryId: fromBucket, source: "category-ticker", automaticCategoryId: fromBucket };

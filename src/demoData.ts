@@ -67,6 +67,8 @@ export const demoBooks: AccountHoldings[] = [
       lot(brokerage, "JPM", 2_000, 8, "JPMorgan Chase", "EQUITY"),
       lot(brokerage, "GME", 1_000, 20, "GameStop Corp", "EQUITY"),
       lot(brokerage, "TSLA", -2_000, -8, "Tesla Inc", "EQUITY"),
+      lot(brokerage, "TSLS", 1_500, 30, "Direxion Daily TSLA Bear 1X ETF"),
+      lot(brokerage, "SOXL", 1_500, 20, "Direxion Daily Semiconductor Bull 3X ETF"),
     ],
   },
   {
