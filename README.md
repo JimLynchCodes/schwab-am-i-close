@@ -64,7 +64,7 @@ Other and cash have a **0% target**. A leftover cash balance or an unmapped stoc
 
 The closeness score is `100 − (sum of absolute percent drifts) / 2`, including Other and cash. 100% means every sleeve matches its target. **To move** is half the sum of absolute dollar drifts: the cash that would have to change sleeves to land on the target. Category rows say Buy or Sell. The cash row says Deploy when cash should fund those buys. They are not orders. The same ticker held in more than one selected account is added into one holdings line.
 
-**All** includes every linked account. Click one or more account chips to limit the view. A failed account stays on screen with its error and does not hide the others.
+**All** includes every linked account. Click one account to show only that account's positions, cash, net liq, drift, and rebalance amounts. The selected chip is filled and checked, and the totals say which accounts are showing. A failed account stays on screen with its error and does not hide the others.
 
 ## Setup
 

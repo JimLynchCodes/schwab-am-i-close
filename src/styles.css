@@ -180,11 +180,31 @@ a { color: var(--accent); }
   color: var(--muted);
 }
 
-.mode button.on, .bucket.on, .chip.on {
+.mode button.on, .bucket.on {
   background: #222a36;
   color: var(--text);
   box-shadow: inset 0 0 0 1px var(--line-strong);
   font-weight: 600;
+}
+
+.chip {
+  background: transparent;
+  color: var(--muted);
+  border-color: var(--line);
+}
+
+.chip.on {
+  background: #1d3a2c;
+  color: var(--text);
+  border-color: var(--buy);
+  box-shadow: inset 0 0 0 1px var(--buy);
+  font-weight: 700;
+}
+
+.showing-label {
+  margin: 4px 0 0;
+  color: var(--text);
+  font-weight: 650;
 }
 
 .text-button {
