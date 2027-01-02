@@ -110,6 +110,34 @@ a { color: var(--accent); }
   letter-spacing: -0.03em;
 }
 
+.live-status {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  padding: 8px 12px;
+  border-top: 1px solid var(--line);
+  font-size: 12px;
+}
+
+.live-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--muted);
+}
+
+.live-dot.live { background: var(--buy); }
+.live-dot.polling { background: var(--unknown); }
+.live-dot.paused { background: var(--sell); }
+
+.flash { animation: flash-value 0.9s ease; }
+
+@keyframes flash-value {
+  from { background: rgba(125, 206, 160, 0.28); }
+  to { background: transparent; }
+}
+
 .pref-label {
   color: var(--muted);
   font-size: 11px;

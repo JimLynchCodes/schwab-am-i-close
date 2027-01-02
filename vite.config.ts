@@ -1,3 +1,5 @@
+import fs from "node:fs";
+import path from "node:path";
 import { defineConfig, loadEnv } from "vite";
 import react from "@vitejs/plugin-react";
 import { viteProxySecure } from "./server/oauth";
@@ -9,11 +11,16 @@ export default defineConfig(({ mode }) => {
   const apiPort = env.SERVER_PORT?.trim() || "3001";
   const configuredProxy = env.VITE_API_PROXY?.trim() || "";
   const callback = env.SCHWAB_CALLBACK_URL?.trim() || "";
-  const httpsCallback = callback.startsWith("https://");
+  const certPath = env.SSL_CERT_PATH?.trim() || "certs/cert.pem";
+  const keyPath = env.SSL_KEY_PATH?.trim() || "certs/key.pem";
+  // The API serves HTTPS whenever the local certificate files exist, even before a callback URL is set.
+  const apiHttps =
+    callback.startsWith("https://") ||
+    (fs.existsSync(path.resolve(certPath)) && fs.existsSync(path.resolve(keyPath)));
   const proxyTarget =
-    configuredProxy && !(httpsCallback && configuredProxy.startsWith("http://127.0.0.1"))
+    configuredProxy && !(apiHttps && configuredProxy.startsWith("http://127.0.0.1"))
       ? configuredProxy
-      : `${httpsCallback ? "https" : "http"}://${apiHost}:${apiPort}`;
+      : `${apiHttps ? "https" : "http"}://${apiHost}:${apiPort}`;
   return {
     plugins: [react()],
     server: {
@@ -27,6 +34,14 @@ export default defineConfig(({ mode }) => {
           // Node does not use the macOS trust store, so an mkcert cert for 127.0.0.1
           // fails verification. Only loopback HTTPS skips that check.
           secure: viteProxySecure(proxyTarget),
+          // Server-sent events must not be buffered by the dev proxy.
+          configure: (proxy) => {
+            proxy.on("proxyRes", (proxyRes) => {
+              if (proxyRes.headers["content-type"]?.includes("text/event-stream")) {
+                proxyRes.headers["cache-control"] = "no-store";
+              }
+            });
+          },
         },
       },
     },

@@ -31,6 +31,9 @@ export interface AppConfig {
   tokenStorePath: string;
   maxPerMinute: number;
   minIntervalMs: number;
+  /** Used only while the Schwab stream is unavailable. */
+  livePollIntervalMs: number;
+  liveThrottleMs: number;
   /** OAuth base, without /authorize or /token. */
   authBaseUrl: string;
   traderBaseUrl: string;
@@ -126,6 +129,8 @@ export function buildConfig(env: EnvMap): ConfigResult {
     120,
     errors,
   );
+  const livePollIntervalMs = readInt(env.LIVE_POLL_INTERVAL_MS, "LIVE_POLL_INTERVAL_MS", 5000, 1000, 60_000, errors);
+  const liveThrottleMs = readInt(env.LIVE_UI_THROTTLE_MS, "LIVE_UI_THROTTLE_MS", 500, 100, 5000, errors);
   const minIntervalMs = readInt(
     env.SCHWAB_MIN_INTERVAL_MS,
     "SCHWAB_MIN_INTERVAL_MS",
@@ -147,6 +152,8 @@ export function buildConfig(env: EnvMap): ConfigResult {
     tokenStorePath: path.resolve(env.TOKEN_STORE_PATH?.trim() || DEFAULT_TOKEN_PATH),
     maxPerMinute,
     minIntervalMs,
+    livePollIntervalMs,
+    liveThrottleMs,
     authBaseUrl,
     traderBaseUrl,
     marketDataBaseUrl,
