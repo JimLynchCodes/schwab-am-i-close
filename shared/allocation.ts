@@ -2,13 +2,16 @@
  * Allocation math: map holdings into categories, measure drift, and suggest
  * dollar amounts to buy or sell. Suggestions only — this module never trades.
  *
- * Totals include mapped holdings, Other / unmapped, and cash. Percents are of
- * that combined total. Other and cash have a 0% target, so leftover cash or an
- * unmapped stock counts as drift away from the chosen bucket.
+ * Totals include mapped holdings, Shorts, Other / unmapped, and cash. Percents
+ * are of that combined total. Net liq is long market value + cash + short market
+ * value. Short market value is negative, so this is longs + cash - short
+ * liability, matching Schwab liquidation value when cashBalance is present.
+ * Shorts, Other, and cash have a 0% target. Open orders are not part of net liq.
  */
 
-import { CASH_SLEEVE, CATEGORIES, OTHER_SLEEVE, cloneWeights, weightsSum } from "./buckets";
+import { CASH_SLEEVE, CATEGORIES, OTHER_SLEEVE, SHORTS_SLEEVE, cloneWeights, weightsSum } from "./buckets";
 import { classifyHolding } from "./classify";
+import { isShortPosition } from "./shorts";
 import type {
   CategoryDef,
   CategoryId,
@@ -16,6 +19,7 @@ import type {
   ClassificationSource,
   Holding,
   SleeveId,
+  OpenOrder,
   TargetWeights,
 } from "./types";
 
@@ -68,6 +72,9 @@ export interface AllocationReport {
   mappedValue: number;
   otherValue: number;
   cashValue: number;
+  longMarketValue: number;
+  /** Negative when shorts are open. */
+  shortMarketValue: number;
   /** 100 means every sleeve matches its target. 0 means the books are fully inverted. */
   closenessScore: number;
   /** Half the sum of absolute dollar drifts. The cash that would have to move. */
@@ -128,26 +135,32 @@ export function mapHoldings(
 }
 
 export function combineAccountBooks(
-  books: ReadonlyArray<{ cash: number; holdings: readonly Holding[]; error?: string | null }>,
-): { cash: number; holdings: Holding[] } {
+  books: ReadonlyArray<{ cash: number; holdings: readonly Holding[]; openOrders?: readonly OpenOrder[]; error?: string | null }>,
+): { cash: number; holdings: Holding[]; openOrders: OpenOrder[] } {
   const holdings: Holding[] = [];
+  const openOrders: OpenOrder[] = [];
   let cash = 0;
   for (const book of books) {
     if (book.error) continue;
     cash += book.cash;
     holdings.push(...book.holdings);
+    openOrders.push(...(book.openOrders ?? []));
   }
-  return { cash: roundCents(cash), holdings: mergeHoldingsBySymbol(holdings) };
+  return { cash: roundCents(cash), holdings: mergeHoldingsBySymbol(holdings), openOrders };
 }
 
-/** Same ticker held in more than one selected account is one row with the values added. */
+/**
+ * Same ticker held long in more than one selected account is one row.
+ * A short of that ticker stays a separate row so it is not netted into the long.
+ */
 export function mergeHoldingsBySymbol(holdings: readonly Holding[]): Holding[] {
   const merged = new Map<string, Holding>();
   for (const holding of holdings) {
-    const key = holding.symbol.trim().toUpperCase();
+    const symbol = holding.symbol.trim().toUpperCase();
+    const key = `${isShortPosition(holding) ? "short" : "long"}:${symbol}`;
     const existing = merged.get(key);
     if (!existing) {
-      merged.set(key, { ...holding, symbol: key });
+      merged.set(key, { ...holding, symbol });
       continue;
     }
     existing.quantity += holding.quantity;
@@ -175,9 +188,14 @@ export function buildAllocationReport(input: {
   const byCategory = new Map<CategoryId, MappedLot[]>();
   for (const category of categories) byCategory.set(category.id, []);
   const otherLots: MappedLot[] = [];
+  const shortLots: MappedLot[] = [];
 
   for (const lot of mapped) {
-    if (lot.categoryId && byCategory.has(lot.categoryId)) byCategory.get(lot.categoryId)!.push(lot);
+    // A short stays in Shorts. A saved reclassification applies only while the
+    // position is long, so an override cannot hide a short liability inside a
+    // mapped category.
+    if (isShortPosition(lot.holding)) shortLots.push(lot);
+    else if (lot.categoryId && byCategory.has(lot.categoryId)) byCategory.get(lot.categoryId)!.push(lot);
     else otherLots.push(lot);
   }
   const otherHoldings = otherLots.map((lot) => lot.holding);
@@ -190,9 +208,14 @@ export function buildAllocationReport(input: {
     mappedValue += value;
   }
   mappedValue = roundCents(mappedValue);
+  const shortHoldings = shortLots.map((lot) => lot.holding);
+  const shortValue = roundCents(sumValue(shortHoldings));
   const otherValue = roundCents(sumValue(otherHoldings));
   const cashValue = roundCents(input.cash);
-  const totalValue = roundCents(mappedValue + otherValue + cashValue);
+  const totalValue = roundCents(mappedValue + shortValue + otherValue + cashValue);
+  const longMarketValue = roundCents(
+    input.holdings.filter((holding) => !isShortPosition(holding)).reduce((sum, holding) => sum + holding.marketValue, 0),
+  );
 
   const sleeves: SleeveRow[] = categories.map((category) =>
     sleeveRow({
@@ -207,6 +230,18 @@ export function buildAllocationReport(input: {
     }),
   );
 
+  sleeves.push(
+    sleeveRow({
+      id: SHORTS_SLEEVE.id,
+      name: SHORTS_SLEEVE.name,
+      tickers: [],
+      currentValue: shortValue,
+      targetPct: 0,
+      totalValue,
+      holdings: shortHoldings,
+      lots: shortLots,
+    }),
+  );
   sleeves.push(
     sleeveRow({
       id: OTHER_SLEEVE.id,
@@ -241,6 +276,8 @@ export function buildAllocationReport(input: {
     mappedValue,
     otherValue,
     cashValue,
+    longMarketValue,
+    shortMarketValue: shortValue,
     closenessScore,
     dollarsToMove,
     sleeves,

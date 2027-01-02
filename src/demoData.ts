@@ -1,4 +1,4 @@
-import type { AccountHoldings, AccountSummary, Holding } from "../shared/types";
+import type { AccountHoldings, AccountSummary, Holding, OpenOrder } from "../shared/types";
 
 export const demoAccounts: AccountSummary[] = [
   { hashValue: "demo-brokerage", accountNumber: "10004821", label: "Account: ••••••••", type: "MARGIN", nickname: "Brokerage" },
@@ -24,6 +24,16 @@ function lot(
   };
 }
 
+function demoOrder(
+  account: AccountSummary,
+  symbol: string,
+  quantity: number,
+  orderType: string,
+  price: number | null,
+): OpenOrder {
+  return { symbol, quantity, orderType, price, accountHash: account.hashValue };
+}
+
 const brokerage = demoAccounts[0]!;
 const ira = demoAccounts[1]!;
 
@@ -31,6 +41,10 @@ export const demoBooks: AccountHoldings[] = [
   {
     account: brokerage,
     cash: 5_000,
+    openOrders: [
+      demoOrder(brokerage, "IWM", 4, "LIMIT", 220),
+      demoOrder(brokerage, "SPY", 2, "MARKET", null),
+    ] satisfies OpenOrder[],
     error: null,
     holdings: [
       lot(brokerage, "SPY", 17_000, 27, "SPDR S&P 500 ETF"),
@@ -52,11 +66,13 @@ export const demoBooks: AccountHoldings[] = [
       lot(brokerage, "MU", 1_000, 9, "Micron Technology", "EQUITY"),
       lot(brokerage, "JPM", 2_000, 8, "JPMorgan Chase", "EQUITY"),
       lot(brokerage, "GME", 1_000, 20, "GameStop Corp", "EQUITY"),
+      lot(brokerage, "TSLA", -2_000, -8, "Tesla Inc", "EQUITY"),
     ],
   },
   {
     account: ira,
     cash: 5_000,
+    openOrders: [],
     error: null,
     holdings: [
       lot(ira, "VOO", 5_000, 9, "Vanguard S&P 500 ETF"),

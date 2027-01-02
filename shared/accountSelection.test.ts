@@ -28,6 +28,7 @@ function book(account: AccountSummary, cash: number, marketValue: number): Accou
   return {
     account,
     cash,
+    openOrders: [],
     error: null,
     holdings: [
       {
