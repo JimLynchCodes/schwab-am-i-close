@@ -22,7 +22,7 @@ export const CATEGORIES: readonly CategoryDef[] = [
   { id: "nasdaq", name: "Nasdaq 100 / tech", tickers: ["QQQ", "QQQM", "VGT"] },
   { id: "cyber", name: "Cybersecurity", tickers: ["HACK", "IHAK", "WCBR", "BUG"] },
   { id: "semis", name: "Semiconductors", tickers: ["SOXX", "SMH"] },
-  { id: "memory", name: "High Bandwidth RAM / Korea", tickers: ["DRAM", "KMEM", "EWY"] },
+  { id: "memory", name: "AI Memory / South Korea", tickers: ["DRAM", "KMEM", "EWY"] },
   { id: "mag", name: "Magnificent 6/7", tickers: ["SIX", "MAGS"] },
   { id: "healthcare", name: "Healthcare", tickers: ["XLV"] },
   { id: "finance", name: "Finance", tickers: ["XLF"] },

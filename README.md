@@ -30,7 +30,7 @@ Connect Schwab, or stay in demo mode, then pick a bucket card. Each card lists e
 | Nasdaq 100 / tech | QQQ, QQQM, VGT |
 | Cybersecurity | HACK, IHAK, WCBR, BUG |
 | Semiconductors | SOXX, SMH |
-| High Bandwidth RAM / Korea | DRAM, KMEM, EWY |
+| AI Memory / South Korea | DRAM, KMEM, EWY |
 | Magnificent 6/7 | SIX, MAGS |
 | Healthcare | XLV |
 | Finance | XLF |
@@ -42,9 +42,9 @@ Connect Schwab, or stay in demo mode, then pick a bucket card. Each card lists e
 
 Target weights live in [`shared/buckets.ts`](shared/buckets.ts). Edit that file if the report changes. Each preset sums to 100%.
 
-**Conservative Growth:** S&P 500 17, Nasdaq 100/tech 3, Cybersecurity 4, Semiconductors 2, HBM RAM/Korea 2, Mag 6/7 1, Healthcare 9, Finance 8, Industrials 5, Energy 3, Gold 8, Short-term US bonds 26, Rest of world 12.
+**Conservative Growth:** S&P 500 17, Nasdaq 100/tech 3, Cybersecurity 4, Semiconductors 2, AI Memory / South Korea 2, Mag 6/7 1, Healthcare 9, Finance 8, Industrials 5, Energy 3, Gold 8, Short-term US bonds 26, Rest of world 12.
 
-**Aggressive Growth:** S&P 500 6, Nasdaq 100/tech 15, Cybersecurity 12, Semiconductors 13, HBM RAM/Korea 12, Mag 6/7 8, Healthcare 5, Finance 5, Industrials 4, Energy 3, Gold 5, Short-term US bonds 3, Rest of world 9.
+**Aggressive Growth:** S&P 500 6, Nasdaq 100/tech 15, Cybersecurity 12, Semiconductors 13, AI Memory / South Korea 12, Mag 6/7 8, Healthcare 5, Finance 5, Industrials 4, Energy 3, Gold 5, Short-term US bonds 3, Rest of world 9.
 
 **Custom:** the three buckets stay on screen as cards. Select Custom, then **Edit**. Each included category needs a positive integer percent from 1 to 100. Zero, decimals, negatives, and blank fields are rejected. The included percents must sum to exactly 100 before **Save** is enabled. You can remove a category, add back a known category, or add a custom-named category if you also give it one or more tickers. A ticker can belong to only one category in the custom bucket. A custom-named category without tickers is not allowed, because holdings would have no way to map into it. Categories you remove send their tickers to Other / unmapped. **Save custom targets** stores the bucket in this browser only.
 
@@ -52,7 +52,7 @@ Target weights live in [`shared/buckets.ts`](shared/buckets.ts). Edit that file 
 
 Each category row expands to the positions in it. Columns are current net liq, target net liq (`target % × total`), amount over/under (`current − target`), and percent over/under. A position's target is the category target split by that position's current share of the category. Sort the category list and the positions inside each category by name, current net liq, target net liq, amount over/under, or percent over/under, ascending or descending.
 
-Individual stocks are classified with the ticker lists in [`shared/classify.ts`](shared/classify.ts), then a sector/industry fallback when Schwab sends those fields. **NVDA maps to Semiconductors**, with AMD, AVGO, TSM, and the other chipmakers. Magnificent 6/7 is MAGS, SIX, and the standalone names AAPL, MSFT, GOOGL, GOOG, AMZN, META, and TSLA. Micron, SK Hynix, and Samsung map to High Bandwidth RAM / Korea. CRWD, PANW, ZS, FTNT, and similar names map to Cybersecurity. Banks map to Finance. A ticker that matches none of those rules is **Other / unmapped**.
+Individual stocks are classified with the ticker lists in [`shared/classify.ts`](shared/classify.ts), then a sector/industry fallback when Schwab sends those fields. **NVDA maps to Semiconductors**, with AMD, AVGO, TSM, and the other chipmakers. Magnificent 6/7 is MAGS, SIX, and the standalone names AAPL, MSFT, GOOGL, GOOG, AMZN, META, and TSLA. Micron, SK Hynix, and Samsung map to AI Memory / South Korea. CRWD, PANW, ZS, FTNT, and similar names map to Cybersecurity. Banks map to Finance. A ticker that matches none of those rules is **Other / unmapped**.
 
 Each position has a **Reclassify** control. An override is stored in this browser, marked on the row, and can be reset to the automatic category. Overrides can also send a holding to a custom-named category.
 
