@@ -17,6 +17,7 @@
  */
 
 import { CATEGORIES, normalizeSymbol } from "./buckets";
+import { migrateOverrides } from "./categoryNames";
 import { mapTickerInCategories } from "./customBucket";
 import type { CategoryDef, ClassificationOverrides, ClassificationSource, Holding, KnownCategoryId } from "./types";
 
@@ -131,7 +132,7 @@ export function readOverrides(raw: string | null | undefined): ClassificationOve
     for (const [symbol, categoryId] of Object.entries(parsed as Record<string, unknown>)) {
       if (typeof categoryId === "string" && categoryId.trim()) out[normalizeSymbol(symbol)] = categoryId.trim();
     }
-    return out;
+    return migrateOverrides(out);
   } catch {
     return {};
   }

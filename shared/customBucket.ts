@@ -12,6 +12,7 @@
  */
 
 import { CATEGORIES, CONSERVATIVE_WEIGHTS, categoryById, normalizeSymbol } from "./buckets";
+import { migrateCustomBucket, migrateTargetWeights } from "./categoryNames";
 import type {
   CategoryDef,
   CustomBucket,
@@ -232,9 +233,9 @@ export function readCustomBucket(raw: string | null | undefined, fallback: Custo
         const category = readCategory(item);
         if (category) categories.push(category);
       }
-      return categories.length > 0 ? { categories } : fallback;
+      return categories.length > 0 ? migrateCustomBucket({ categories }) : fallback;
     }
-    return customBucketFromWeights(record as TargetWeights);
+    return customBucketFromWeights(migrateTargetWeights(record as TargetWeights));
   } catch {
     return fallback;
   }

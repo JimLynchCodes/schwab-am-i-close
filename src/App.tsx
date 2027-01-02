@@ -117,6 +117,11 @@ export function App() {
   }, [accountSelection]);
 
   useEffect(() => {
+    writeStorage(CUSTOM_STORAGE_KEY, serializeCustomBucket(customBucket));
+    writeStorage("am-i-close-overrides", serializeOverrides(overrides));
+  }, [customBucket, overrides]);
+
+  useEffect(() => {
     const controller = new AbortController();
     if (mode !== "live") {
       void fetchAuthStatus(controller.signal).then(setAuth).catch(() => setAuth(null));
